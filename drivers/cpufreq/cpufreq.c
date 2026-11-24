@@ -52,7 +52,11 @@ static LIST_HEAD(cpufreq_governor_list);
 #define for_each_governor(__governor)				\
 	list_for_each_entry(__governor, &cpufreq_governor_list, governor_list)
 
+#ifdef CONFIG_CPU_FREQ_DEFAULT_GOV_SUGOV_EXT
+static char default_governor[CPUFREQ_NAME_LEN] = "sugov_ext";
+#else
 static char default_governor[CPUFREQ_NAME_LEN];
+#endif
 
 /*
  * The "cpufreq driver" - the arch- or hardware-dependent low
@@ -2415,6 +2419,20 @@ int cpufreq_register_governor(struct cpufreq_governor *governor)
 	}
 
 	mutex_unlock(&cpufreq_governor_mutex);
+
+	if (!err && !strncmp(default_governor, governor->name, CPUFREQ_NAME_LEN)) {
+		struct cpufreq_policy *policy;
+
+		cpus_read_lock();
+		for_each_active_policy(policy) {
+			down_write(&policy->rwsem);
+			if (policy->governor != governor)
+				cpufreq_set_policy(policy, governor, CPUFREQ_POLICY_UNKNOWN);
+			up_write(&policy->rwsem);
+		}
+		cpus_read_unlock();
+	}
+
 	return err;
 }
 EXPORT_SYMBOL_GPL(cpufreq_register_governor);
