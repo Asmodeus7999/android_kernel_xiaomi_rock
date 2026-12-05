@@ -27,7 +27,7 @@
 #define CREATE_TRACE_POINTS
 #include "sugov_trace.h"
 
-#define IOWAIT_BOOST_MIN	(SCHED_CAPACITY_SCALE / 4)
+#define IOWAIT_BOOST_MIN	(SCHED_CAPACITY_SCALE / 8)
 
 struct sugov_cpu {
 	struct update_util_data	update_util;
@@ -969,7 +969,7 @@ static int sugov_init(struct cpufreq_policy *policy)
 		goto stop_kthread;
 	}
 
-	tunables->up_rate_limit_us = 1000;
+	tunables->up_rate_limit_us = 2000;
 	tunables->down_rate_limit_us = 10000;
 
 	policy->governor_data = sg_policy;

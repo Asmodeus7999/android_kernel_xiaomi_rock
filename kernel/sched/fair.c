@@ -8539,10 +8539,12 @@ static void update_cpu_capacity(struct sched_domain *sd, int cpu)
 	 */
 	if (static_branch_unlikely(&sched_asym_cpucapacity)) {
 		unsigned long inv_cap = capacity_orig - thermal_load_avg(rq);
-		struct perf_domain *pd = rcu_dereference(rq->rd->pd);
+		struct perf_domain *pd;
 
 		rq->cpu_capacity_inverted = 0;
 
+		rcu_read_lock();
+		pd = rcu_dereference(rq->rd->pd);
 		for (; pd; pd = pd->next) {
 			struct cpumask *pd_span = perf_domain_span(pd);
 			unsigned long pd_cap_orig, pd_cap;
@@ -8571,6 +8573,7 @@ static void update_cpu_capacity(struct sched_domain *sd, int cpu)
 				break;
 			}
 		}
+		rcu_read_unlock();
 	}
 
 	trace_sched_cpu_capacity_tp(rq);
