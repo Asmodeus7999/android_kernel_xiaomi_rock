@@ -659,10 +659,9 @@ static bool look_up_scsi_device(struct ffu_data *ffudata, int lun)
 		return false;
 
 	ffudata->sdev = scsi_device_lookup(shost, 0, 0, lun);
+	scsi_host_put(shost);
 	if (!ffudata->sdev)
 		return false;
-
-	scsi_host_put(shost);
 
 	return true;
 }
@@ -697,19 +696,25 @@ static void ffu_ffu_delayed_work(struct work_struct *work)
 			continue;
 
 		/*check device is correct*/
-		if (!check_device_is_correct(ffudata))
+		if (!check_device_is_correct(ffudata)) {
+			scsi_device_put(ffudata->sdev);
+			ffudata->sdev = NULL;
 			continue;
+		}
 
 		if(get_ffu_partition_info(ffudata)){
 			start_ffu(ffudata);
 			break;
 		}
+		scsi_device_put(ffudata->sdev);
+		ffudata->sdev = NULL;
 	}
 
 
 
 	ffudata->one_time_entry = true;
-	scsi_device_put(ffudata->sdev);
+	if (ffudata->sdev)
+		scsi_device_put(ffudata->sdev);
 
 	cancel_delayed_work(&ffudata->ffu_delayed_work);
 	kfree(ffudata);
@@ -722,6 +727,8 @@ void ufs_ffu(void)
 	struct ffu_data *ffudata = NULL;
 
 	ffudata = (struct ffu_data *)kzalloc(sizeof(struct ffu_data), GFP_KERNEL);
+	if (!ffudata)
+		return;
 
 	INIT_DELAYED_WORK(&ffudata->ffu_delayed_work, ffu_ffu_delayed_work);
 

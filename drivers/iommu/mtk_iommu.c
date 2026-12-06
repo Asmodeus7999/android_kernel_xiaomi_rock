@@ -1661,9 +1661,16 @@ static int mtk_iommu_attach_device(struct iommu_domain *domain,
 		if (ret < 0)
 			goto err_unlock;
 
+		/*
+		 * Because m4u_dom is used by mtk_iommu_isr, we must set it before
+		 * enable all banks irq to avoid m4u_dom is NULL.
+		 * ex: apu_iommu irq test.
+		 */
+		data->m4u_dom = dom;
 		ret = mtk_iommu_hw_init(data);
 		if (ret) {
 			dev_err(data->dev, "HW init fail %d in attach\n", ret);
+			data->m4u_dom = NULL;
 			pm_runtime_put(m4udev);
 			goto err_unlock;
 		}

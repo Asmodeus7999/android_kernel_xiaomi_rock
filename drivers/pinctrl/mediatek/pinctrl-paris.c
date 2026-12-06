@@ -157,9 +157,11 @@ static int mtk_pinconf_get(struct pinctrl_dev *pctldev,
 			err = -EINVAL;
 		break;
 	case PIN_CONFIG_DRIVE_STRENGTH:
-		if (!hw->soc->drive_get)
-			break;
-		err = hw->soc->drive_get(hw, desc, &ret);
+		if (hw->soc->capability_flags & FLAG_DRIVE_SET_RAW)
+			err = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_DRV,
+					       &ret);
+		else if (hw->soc->drive_get)
+			err = hw->soc->drive_get(hw, desc, &ret);
 		break;
 	case MTK_PIN_CONFIG_TDSEL:
 	case MTK_PIN_CONFIG_RDSEL:
@@ -245,9 +247,11 @@ static int mtk_pinconf_set(struct pinctrl_dev *pctldev, unsigned int pin,
 		err = mtk_hw_set_value(hw, desc, PINCTRL_PIN_REG_SMT, !!arg);
 		break;
 	case PIN_CONFIG_DRIVE_STRENGTH:
-		if (!hw->soc->drive_set)
-			break;
-		err = hw->soc->drive_set(hw, desc, arg);
+		if (hw->soc->capability_flags & FLAG_DRIVE_SET_RAW)
+			err = mtk_hw_set_value(hw, desc, PINCTRL_PIN_REG_DRV,
+					       arg);
+		else if (hw->soc->drive_set)
+			err = hw->soc->drive_set(hw, desc, arg);
 		break;
 	case MTK_PIN_CONFIG_TDSEL:
 	case MTK_PIN_CONFIG_RDSEL:
