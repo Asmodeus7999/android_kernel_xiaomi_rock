@@ -49,6 +49,9 @@
 u64 kimage_voffset __ro_after_init;
 EXPORT_SYMBOL(kimage_voffset);
 
+u64 kimage_vaddr = (u64)_text;
+EXPORT_SYMBOL(kimage_vaddr);
+
 u32 __boot_cpu_mode[] = { BOOT_CPU_MODE_EL2, BOOT_CPU_MODE_EL1 };
 
 static bool rodata_is_rw __ro_after_init = true;

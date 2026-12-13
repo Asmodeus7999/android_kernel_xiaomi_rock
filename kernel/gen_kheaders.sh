@@ -14,7 +14,12 @@ include/
 arch/$SRCARCH/include/
 "
 
-if ! command -v cpio >/dev/null; then
+CPIO="${CPIO:-cpio}"
+if ! "$CPIO" --version 2>/dev/null | grep -q "GNU cpio" && [ -x /usr/bin/cpio ]; then
+	CPIO=/usr/bin/cpio
+fi
+
+if ! command -v "$CPIO" >/dev/null; then
 	echo >&2 "***"
 	echo >&2 "*** 'cpio' could not be found."
 	echo >&2 "***"
@@ -73,7 +78,7 @@ if [ "$building_out_of_srctree" ]; then
 		cd $srctree
 		for f in $dir_list
 			do find "$f" -name "*.h";
-		done | cpio --quiet -L -pd "${tmpdir}"
+		done | "$CPIO" --quiet -L -pd "${tmpdir}"
 	)
 fi
 
@@ -81,7 +86,7 @@ fi
 # of tree builds having stale headers in srctree. Just silence CPIO for now.
 for f in $dir_list;
 	do find "$f" -name "*.h";
-done | cpio --quiet -L -pdu "${tmpdir}" >/dev/null 2>&1
+done | "$CPIO" --quiet -L -pdu "${tmpdir}" >/dev/null 2>&1
 
 # Remove comments except SDPX lines
 # Use a temporary file to store directory contents to prevent find/xargs from

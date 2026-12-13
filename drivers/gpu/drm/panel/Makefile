@@ -100,3 +100,29 @@ obj-$(CONFIG_DRM_PANEL_VISIONOX_VTDR6130) += panel-visionox-vtdr6130.o
 obj-$(CONFIG_DRM_PANEL_VISIONOX_R66451) += panel-visionox-r66451.o
 obj-$(CONFIG_DRM_PANEL_WIDECHIPS_WS2401) += panel-widechips-ws2401.o
 obj-$(CONFIG_DRM_PANEL_XINPENG_XPP055C272) += panel-xinpeng-xpp055c272.o
+obj-$(CONFIG_DRM_PANEL_NT36672C_TIANMA_VDO) += panel-nt36672c-tianma-fhdp-dsi-vdo-90hz-l19a.o
+obj-$(CONFIG_DRM_PANEL_FT8722_JDI_VDO) += panel-ft8722-jdi-fhdp-dsi-vdo-90hz-l19a.o
+obj-$(CONFIG_DRM_PANEL_NT36672C_TIANMA_VDO) += panel-bias-l19a.o
+
+mediatek-drm-gateic-y := mtk_drm_panel_i2c.o \
+		  mtk_drm_gateic_rt4801h.o \
+		  mtk_drm_gateic_rt4831a.o \
+		  mtk_drm_gateic.o
+
+mediatek-drm-panel-drv-y := \
+		  mtk_round_corner/mtk_drm_rc.o \
+		  mtk_drm_panel_helper.o \
+		  mtk_drm_panel_helper_dbi.o \
+		  mtk_drm_panel_helper_dpi.o \
+		  mtk_drm_panel_helper_dsi.o \
+		  mtk_drm_panel_drv_dbi.o \
+		  mtk_drm_panel_drv_dpi.o \
+		  mtk_drm_panel_drv_dsi.o \
+		  mtk_drm_panel_drv.o
+
+obj-$(CONFIG_DRM_MEDIATEK_PANEL) += mediatek-drm-gateic.o
+obj-$(CONFIG_DRM_MEDIATEK_PANEL) += mediatek-drm-panel-drv.o
+
+ifneq ($(CONFIG_DRM_MEDIATEK_PANEL),)
+ccflags-y += -I$(srctree)/drivers/leds/ -I$(srctree)/drivers/misc/mediatek/include/mt-plat/ -I$(src)
+endif

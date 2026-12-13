@@ -90,3 +90,10 @@ dtb-$(CONFIG_ARCH_MEDIATEK) += mt8516-pumpkin.dtb
 # Device tree overlays support
 DTC_FLAGS_mt7986a-bananapi-bpi-r3 := -@
 DTC_FLAGS_mt7986a-bananapi-bpi-r3-mini := -@
+
+# POCO M5 (rock / MT6789)
+dtb-$(CONFIG_ARCH_MEDIATEK) += mt6789.dtb
+dtb-$(CONFIG_ARCH_MEDIATEK) += rock.dtb
+DTC_FLAGS_mt6789 := -@
+DTC_FLAGS_rock := -@
+DTC_INCLUDE += $(srctree)/arch/arm64/boot/dts

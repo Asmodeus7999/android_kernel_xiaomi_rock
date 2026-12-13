@@ -112,6 +112,17 @@ config CPU_FREQ_DEFAULT_GOV_SCHEDUTIL
 	  have a look at the help section of that governor. The fallback
 	  governor will be 'performance'.
 
+config CPU_FREQ_DEFAULT_GOV_SUGOV_EXT
+	bool "sugov_ext"
+	depends on SMP
+	select CPU_FREQ_GOV_SCHEDUTIL
+	select CPU_FREQ_GOV_PERFORMANCE
+	help
+	  Use the MediaTek 'sugov_ext' CPUFreq governor by default. If the
+	  governor is built as a module, cpufreq will temporarily fall back
+	  to schedutil during early boot and automatically switch to
+	  sugov_ext as soon as the module is registered.
+
 endchoice
 
 config CPU_FREQ_GOV_PERFORMANCE

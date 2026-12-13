@@ -254,6 +254,7 @@ extern u64 module_plt_base;
 
 /* the offset between the kernel virtual and physical mappings */
 extern u64			kimage_voffset;
+extern u64			kimage_vaddr;
 
 static inline unsigned long kaslr_offset(void)
 {

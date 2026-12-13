@@ -207,7 +207,9 @@ static void __iomem *shmem_setup_iomap(struct scmi_chan_info *cinfo,
 	if (!shmem)
 		return IOMEM_ERR_PTR(-ENODEV);
 
-	if (!of_device_is_compatible(shmem, "arm,scmi-shmem"))
+	if (!of_device_is_compatible(shmem, "arm,scmi-shmem") &&
+	    !of_device_is_compatible(shmem, "arm,scmi-tx-shmem") &&
+	    !of_device_is_compatible(shmem, "arm,scmi-rx-shmem"))
 		return IOMEM_ERR_PTR(-ENXIO);
 
 	/* Use a local on-stack as a working area when not provided */

@@ -60,6 +60,12 @@
 
 #define WDT_SWSYSRST		0x18U
 #define WDT_SWSYS_RST_KEY	0x88000000
+#define WDT_LATCH_CTL2		0x48
+#define WDT_DFD_EN		(1 << 17)
+#define WDT_DFD_THERMAL1_DIS	(1 << 18)
+#define WDT_DFD_THERMAL2_DIS	(1 << 19)
+#define WDT_DFD_TIMEOUT_MASK	0x1FFFF
+#define WDT_LATCH_CTL2_KEY	0x95000000
 
 #define WDT_SWSYSRST_EN		0xfc
 
@@ -285,12 +291,41 @@ static int mtk_wdt_set_timeout(struct watchdog_device *wdt_dev,
 	return 0;
 }
 
-static void mtk_wdt_init(struct watchdog_device *wdt_dev)
+static void mtk_wdt_parse_dt(struct device_node *np,
+			     struct watchdog_device *wdt_dev)
+{
+	struct mtk_wdt_dev *mtk_wdt = watchdog_get_drvdata(wdt_dev);
+	void __iomem *wdt_base;
+	int ret = 0;
+	unsigned int reg = 0, tmp = 0, dfd_timeout = 0;
+
+	if (!np || !mtk_wdt)
+		return;
+
+	ret = of_property_read_u32(np, "mediatek,rg_dfd_timeout", &dfd_timeout);
+	wdt_base = mtk_wdt->wdt_base;
+	if (wdt_base && !ret) {
+		tmp = dfd_timeout & WDT_DFD_TIMEOUT_MASK;
+
+		/* enable dfd_en and setup timeout */
+		reg = readl(wdt_base + WDT_LATCH_CTL2);
+		reg &= ~(WDT_DFD_THERMAL2_DIS | WDT_DFD_TIMEOUT_MASK);
+		reg |= (WDT_DFD_EN | WDT_DFD_THERMAL1_DIS |
+			WDT_LATCH_CTL2_KEY | tmp);
+		writel(reg, wdt_base + WDT_LATCH_CTL2);
+	}
+}
+
+static void mtk_wdt_init(struct device_node *np,
+			 struct watchdog_device *wdt_dev)
 {
 	struct mtk_wdt_dev *mtk_wdt = watchdog_get_drvdata(wdt_dev);
 	void __iomem *wdt_base;
 
 	wdt_base = mtk_wdt->wdt_base;
+
+	if (np)
+		mtk_wdt_parse_dt(np, wdt_dev);
 
 	if (readl(wdt_base + WDT_MODE) & WDT_MODE_EN) {
 		set_bit(WDOG_HW_RUNNING, &wdt_dev->status);
@@ -487,7 +522,7 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 
 	watchdog_set_drvdata(&mtk_wdt->wdt_dev, mtk_wdt);
 
-	mtk_wdt_init(&mtk_wdt->wdt_dev);
+	mtk_wdt_init(pdev->dev.of_node, &mtk_wdt->wdt_dev);
 
 	watchdog_stop_on_reboot(&mtk_wdt->wdt_dev);
 	err = devm_watchdog_register_device(dev, &mtk_wdt->wdt_dev);
@@ -545,6 +580,7 @@ static const struct of_device_id mtk_wdt_dt_ids[] = {
 	{ .compatible = "mediatek,mt2712-wdt", .data = &mt2712_data },
 	{ .compatible = "mediatek,mt6589-wdt" },
 	{ .compatible = "mediatek,mt6735-wdt", .data = &mt6735_data },
+	{ .compatible = "mediatek,mt6789-wdt" },
 	{ .compatible = "mediatek,mt6795-wdt", .data = &mt6795_data },
 	{ .compatible = "mediatek,mt7986-wdt", .data = &mt7986_data },
 	{ .compatible = "mediatek,mt7988-wdt", .data = &mt7988_data },

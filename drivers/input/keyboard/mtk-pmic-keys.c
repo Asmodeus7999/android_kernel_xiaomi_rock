@@ -297,6 +297,9 @@ static const struct of_device_id of_mtk_pmic_keys_match_tbl[] = {
 		.compatible = "mediatek,mt6358-keys",
 		.data = &mt6358_regs,
 	}, {
+		.compatible = "mediatek,mt6366-keys",
+		.data = &mt6358_regs,
+	}, {
 		/* sentinel */
 	}
 };
@@ -315,6 +318,11 @@ static int mtk_pmic_keys_probe(struct platform_device *pdev)
 	struct input_dev *input_dev;
 	const struct of_device_id *of_id =
 		of_match_device(of_mtk_pmic_keys_match_tbl, &pdev->dev);
+
+	if (!of_id) {
+		dev_err(&pdev->dev, "failed to match of_device_id\n");
+		return -ENODEV;
+	}
 
 	keys = devm_kzalloc(&pdev->dev, sizeof(*keys), GFP_KERNEL);
 	if (!keys)
@@ -347,15 +355,20 @@ static int mtk_pmic_keys_probe(struct platform_device *pdev)
 		keys->keys[index].regs = &mtk_pmic_regs->keys_regs[index];
 
 		keys->keys[index].irq =
-			platform_get_irq_byname(pdev, irqnames[index]);
+			platform_get_irq_byname_optional(pdev, irqnames[index]);
+		if (keys->keys[index].irq < 0)
+			keys->keys[index].irq = platform_get_irq(pdev, index);
 		if (keys->keys[index].irq < 0) {
 			of_node_put(child);
 			return keys->keys[index].irq;
 		}
 
-		if (of_device_is_compatible(node, "mediatek,mt6358-keys")) {
-			keys->keys[index].irq_r = platform_get_irq_byname(pdev,
-									  irqnames_r[index]);
+		if (of_device_is_compatible(node, "mediatek,mt6358-keys") ||
+		    of_device_is_compatible(node, "mediatek,mt6366-keys")) {
+			keys->keys[index].irq_r =
+				platform_get_irq_byname_optional(pdev, irqnames_r[index]);
+			if (keys->keys[index].irq_r < 0)
+				keys->keys[index].irq_r = platform_get_irq(pdev, index + 2);
 
 			if (keys->keys[index].irq_r < 0) {
 				of_node_put(child);

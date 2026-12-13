@@ -27,6 +27,11 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/err.h>
+#ifdef OPENSSL_IS_BORINGSSL
+#include <errno.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 #if OPENSSL_VERSION_MAJOR >= 3
 # define USE_PKCS11_PROVIDER
 # include <openssl/provider.h>
@@ -53,12 +58,12 @@
  */
 #if defined(LIBRESSL_VERSION_NUMBER) || \
 	OPENSSL_VERSION_NUMBER < 0x10000000L || \
-	defined(OPENSSL_NO_CMS)
+	(defined(OPENSSL_NO_CMS) && !defined(OPENSSL_IS_BORINGSSL))
 #define USE_PKCS7
 #endif
-#ifndef USE_PKCS7
+#if !defined(USE_PKCS7) && !defined(OPENSSL_IS_BORINGSSL)
 #include <openssl/cms.h>
-#else
+#elif defined(USE_PKCS7)
 #include <openssl/pkcs7.h>
 #endif
 
@@ -88,6 +93,7 @@ void format(void)
 
 static const char *key_pass;
 
+#ifndef OPENSSL_IS_BORINGSSL
 static int pem_pw_cb(char *buf, int len, int w, void *v)
 {
 	int pwlen;
@@ -177,6 +183,72 @@ static EVP_PKEY *read_private_key(const char *private_key_name)
 		return private_key;
 	}
 }
+#else
+static void boringssl_cms_sign(const char *hash_algo,
+			       const char *private_key_name,
+			       X509 *x509, const char *module_name,
+			       const char *out_sig_path, bool use_keyid)
+{
+	char cert_tmp[] = "/tmp/sign-file-cert-XXXXXX";
+	char *argv[22];
+	int i = 0, fd, status;
+	pid_t pid, ret;
+	BIO *cb;
+
+	fd = mkstemp(cert_tmp);
+	ERR(fd < 0, "mkstemp");
+	cb = BIO_new_fd(fd, BIO_CLOSE);
+	ERR(!cb, "%s", cert_tmp);
+	ERR(!PEM_write_bio_X509(cb, x509), "%s", cert_tmp);
+	ERR(BIO_free(cb) != 1, "%s", cert_tmp);
+
+	argv[i++] = "openssl";
+	argv[i++] = "cms";
+	argv[i++] = "-sign";
+	argv[i++] = "-binary";
+	argv[i++] = "-nocerts";
+	argv[i++] = "-nosmimecap";
+	argv[i++] = "-noattr";
+	argv[i++] = "-md";
+	argv[i++] = (char *)hash_algo;
+	argv[i++] = "-inkey";
+	argv[i++] = (char *)private_key_name;
+	argv[i++] = "-signer";
+	argv[i++] = cert_tmp;
+	argv[i++] = "-in";
+	argv[i++] = (char *)module_name;
+	argv[i++] = "-outform";
+	argv[i++] = "DER";
+	argv[i++] = "-out";
+	argv[i++] = (char *)out_sig_path;
+	if (use_keyid)
+		argv[i++] = "-keyid";
+	if (key_pass) {
+		argv[i++] = "-passin";
+		argv[i++] = "env:KBUILD_SIGN_PIN";
+	}
+	argv[i] = NULL;
+
+	pid = fork();
+	ERR(pid < 0, "fork");
+	if (pid == 0) {
+		execvp("openssl", argv);
+		perror("openssl");
+		_exit(127);
+	}
+
+	do {
+		ret = waitpid(pid, &status, 0);
+	} while (ret < 0 && errno == EINTR);
+	unlink(cert_tmp);
+	ERR(ret < 0, "waitpid");
+	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+		fprintf(stderr, "sign-file: openssl cms -sign failed (status %d)\n",
+			status);
+		exit(1);
+	}
+}
+#endif
 
 static X509 *read_x509(const char *x509_name)
 {
@@ -228,14 +300,19 @@ int main(int argc, char **argv)
 	bool raw_sig = false;
 	unsigned char buf[4096];
 	unsigned long module_size, sig_size;
+#ifndef OPENSSL_IS_BORINGSSL
 	unsigned int use_signed_attrs;
 	const EVP_MD *digest_algo;
 	EVP_PKEY *private_key;
-#ifndef USE_PKCS7
+# ifndef USE_PKCS7
 	CMS_ContentInfo *cms = NULL;
 	unsigned int use_keyid = 0;
-#else
+# else
 	PKCS7 *pkcs7 = NULL;
+# endif
+#else
+	bool use_keyid = false;
+	char *tmp_sig_path = NULL;
 #endif
 	X509 *x509;
 	BIO *bd, *bm;
@@ -246,10 +323,12 @@ int main(int argc, char **argv)
 
 	key_pass = getenv("KBUILD_SIGN_PIN");
 
-#ifndef USE_PKCS7
+#ifndef OPENSSL_IS_BORINGSSL
+# ifndef USE_PKCS7
 	use_signed_attrs = CMS_NOATTR;
-#else
+# else
 	use_signed_attrs = PKCS7_NOATTR;
+# endif
 #endif
 
 	do {
@@ -259,7 +338,13 @@ int main(int argc, char **argv)
 		case 'p': save_sig = true; break;
 		case 'd': sign_only = true; save_sig = true; break;
 #ifndef USE_PKCS7
-		case 'k': use_keyid = CMS_USE_KEYID; break;
+		case 'k':
+# ifdef OPENSSL_IS_BORINGSSL
+			use_keyid = true;
+# else
+			use_keyid = CMS_USE_KEYID;
+# endif
+			break;
 #endif
 		case -1: break;
 		default: format();
@@ -302,6 +387,30 @@ int main(int argc, char **argv)
 	ERR(!bm, "%s", module_name);
 
 	if (!raw_sig) {
+#ifdef OPENSSL_IS_BORINGSSL
+		x509 = read_x509(x509_name);
+		if (save_sig) {
+			ERR(asprintf(&raw_sig_name, "%s.p7s", module_name) < 0,
+			    "asprintf");
+		} else {
+			char sig_tmpl[] = "/tmp/sign-file-sig-XXXXXX";
+			int sfd = mkstemp(sig_tmpl);
+
+			ERR(sfd < 0, "mkstemp");
+			close(sfd);
+			tmp_sig_path = strdup(sig_tmpl);
+			ERR(!tmp_sig_path, "strdup");
+			raw_sig_name = tmp_sig_path;
+		}
+		boringssl_cms_sign(hash_algo, private_key_name, x509,
+				   module_name, raw_sig_name, use_keyid);
+		X509_free(x509);
+		if (sign_only) {
+			BIO_free(bm);
+			return 0;
+		}
+		raw_sig = true;
+#else
 		/* Read the private key and the X.509 cert the PKCS#7 message
 		 * will point to.
 		 */
@@ -358,6 +467,7 @@ int main(int argc, char **argv)
 			BIO_free(bm);
 			return 0;
 		}
+#endif
 	}
 
 	/* Open the destination file now so that we can shovel the module data
@@ -377,10 +487,12 @@ int main(int argc, char **argv)
 	module_size = BIO_number_written(bd);
 
 	if (!raw_sig) {
-#ifndef USE_PKCS7
+#ifndef OPENSSL_IS_BORINGSSL
+# ifndef USE_PKCS7
 		ERR(i2d_CMS_bio_stream(bd, cms, NULL, 0) != 1, "%s", dest_name);
-#else
+# else
 		ERR(i2d_PKCS7_bio(bd, pkcs7) != 1, "%s", dest_name);
+# endif
 #endif
 	} else {
 		BIO *b;
@@ -405,6 +517,13 @@ int main(int argc, char **argv)
 	/* Finally, if we're signing in place, replace the original. */
 	if (replace_orig)
 		ERR(rename(dest_name, module_name) < 0, "%s", dest_name);
+
+#ifdef OPENSSL_IS_BORINGSSL
+	if (tmp_sig_path) {
+		unlink(tmp_sig_path);
+		free(tmp_sig_path);
+	}
+#endif
 
 	return 0;
 }

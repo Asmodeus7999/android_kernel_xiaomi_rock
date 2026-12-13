@@ -109,18 +109,18 @@ static void scp_ipi_handler(struct mtk_scp *scp)
 		return;
 	}
 
-	scp_ipi_lock(scp, id);
+	mtk_scp_ipi_lock(scp, id);
 	handler = ipi_desc[id].handler;
 	if (!handler) {
 		dev_err(scp->dev, "No handler for ipi id = %d\n", id);
-		scp_ipi_unlock(scp, id);
+		mtk_scp_ipi_unlock(scp, id);
 		return;
 	}
 
 	memcpy_fromio(scp->share_buf, &rcv_obj->share_buf, len);
 	memset(&scp->share_buf[len], 0, scp_sizes->ipi_share_buffer_size - len);
 	handler(scp->share_buf, len, ipi_desc[id].priv);
-	scp_ipi_unlock(scp, id);
+	mtk_scp_ipi_unlock(scp, id);
 
 	scp->ipi_id_ack[id] = true;
 	wake_up(&scp->ack_wq);
@@ -345,7 +345,7 @@ static int scp_elf_load_segments(struct rproc *rproc, const struct firmware *fw)
 		}
 
 		/* put the segment where the remote processor expects it */
-		scp_memcpy_aligned(ptr, elf_data + phdr->p_offset, filesz);
+		mtk_scp_memcpy_aligned(ptr, elf_data + phdr->p_offset, filesz);
 	}
 
 	return ret;
@@ -1067,14 +1067,14 @@ static int scp_register_ipi(struct platform_device *pdev, u32 id,
 {
 	struct mtk_scp *scp = platform_get_drvdata(pdev);
 
-	return scp_ipi_register(scp, id, handler, priv);
+	return mtk_scp_ipi_register(scp, id, handler, priv);
 }
 
 static void scp_unregister_ipi(struct platform_device *pdev, u32 id)
 {
 	struct mtk_scp *scp = platform_get_drvdata(pdev);
 
-	scp_ipi_unregister(scp, id);
+	mtk_scp_ipi_unregister(scp, id);
 }
 
 static int scp_send_ipi(struct platform_device *pdev, u32 id, void *buf,
@@ -1082,7 +1082,7 @@ static int scp_send_ipi(struct platform_device *pdev, u32 id, void *buf,
 {
 	struct mtk_scp *scp = platform_get_drvdata(pdev);
 
-	return scp_ipi_send(scp, id, buf, len, wait);
+	return mtk_rproc_scp_ipi_send(scp, id, buf, len, wait);
 }
 
 static struct mtk_rpmsg_info mtk_scp_rpmsg_info = {
@@ -1163,7 +1163,7 @@ static struct mtk_scp *scp_rproc_init(struct platform_device *pdev,
 		mutex_init(&scp->ipi_desc[i].lock);
 
 	/* register SCP initialization IPI */
-	ret = scp_ipi_register(scp, SCP_IPI_INIT, scp_init_ipi_handler, scp);
+	ret = mtk_scp_ipi_register(scp, SCP_IPI_INIT, scp_init_ipi_handler, scp);
 	if (ret) {
 		dev_err(dev, "Failed to register IPI_SCP_INIT\n");
 		goto release_dev_mem;
@@ -1195,7 +1195,7 @@ static struct mtk_scp *scp_rproc_init(struct platform_device *pdev,
 
 remove_subdev:
 	scp_remove_rpmsg_subdev(scp);
-	scp_ipi_unregister(scp, SCP_IPI_INIT);
+	mtk_scp_ipi_unregister(scp, SCP_IPI_INIT);
 	kfree(scp->share_buf);
 	scp->share_buf = NULL;
 release_dev_mem:
@@ -1212,7 +1212,7 @@ static void scp_free(struct mtk_scp *scp)
 	int i;
 
 	scp_remove_rpmsg_subdev(scp);
-	scp_ipi_unregister(scp, SCP_IPI_INIT);
+	mtk_scp_ipi_unregister(scp, SCP_IPI_INIT);
 	kfree(scp->share_buf);
 	scp->share_buf = NULL;
 	scp_unmap_memory_region(scp);

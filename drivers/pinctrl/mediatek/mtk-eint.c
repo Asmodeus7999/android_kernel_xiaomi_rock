@@ -403,6 +403,9 @@ static void mtk_eint_irq_handler(struct irq_desc *desc)
 
 int mtk_eint_do_suspend(struct mtk_eint *eint)
 {
+	if (eint->instances)
+		return mtk_eint_v2_do_suspend(eint);
+
 	mtk_eint_chip_write_mask(eint, eint->base, eint->wake_mask);
 
 	return 0;
@@ -411,6 +414,9 @@ EXPORT_SYMBOL_GPL(mtk_eint_do_suspend);
 
 int mtk_eint_do_resume(struct mtk_eint *eint)
 {
+	if (eint->instances)
+		return mtk_eint_v2_do_resume(eint);
+
 	mtk_eint_chip_write_mask(eint, eint->base, eint->cur_mask);
 
 	return 0;
@@ -424,6 +430,9 @@ int mtk_eint_set_debounce(struct mtk_eint *eint, unsigned long eint_num,
 	unsigned int set_offset, bit, clr_bit, clr_offset, rst, i, unmask,
 		     dbnc;
 	struct irq_data *d;
+
+	if (eint->instances)
+		return mtk_eint_v2_set_debounce(eint, eint_num, debounce);
 
 	if (!eint->hw->db_time)
 		return -EOPNOTSUPP;
@@ -476,6 +485,9 @@ EXPORT_SYMBOL_GPL(mtk_eint_set_debounce);
 int mtk_eint_find_irq(struct mtk_eint *eint, unsigned long eint_n)
 {
 	int irq;
+
+	if (eint->instances)
+		return mtk_eint_v2_find_irq(eint, eint_n);
 
 	irq = irq_find_mapping(eint->domain, eint_n);
 	if (!irq)

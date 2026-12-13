@@ -1,0 +1,91 @@
+BRANCH=android16-6.12
+KMI_GENERATION=6
+KERNEL_DIR=common
+ARCH=arm64
+
+LLVM=1
+LLVM_IAS=1
+HERMETIC_TOOLCHAIN=0
+CLANG_PREBUILT_BIN=prebuilts-master/clang/host/linux-x86/clang-r563880b/bin
+BUILDTOOLS_PREBUILT_BIN=build/build-tools/path/linux-x86
+
+# Use host /usr/include (modern elf.h required by 6.12 modpost.c) with prebuilt kernel-build-tools libs + lld/compiler-rt
+HOSTCFLAGS="-I${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/include"
+HOSTCXXFLAGS="-I${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/include"
+HOSTLDFLAGS="-Wl,-rpath,${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/lib64 -L${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/lib64 -fuse-ld=lld --rtlib=compiler-rt -unwindlib=none"
+USERCFLAGS="--sysroot=/dev/null"
+
+KCFLAGS="${KCFLAGS} -D__ANDROID_COMMON_KERNEL__"
+
+DEFCONFIG="rock_gki_defconfig"
+PRE_LEVEL_CONF=rock_gki_defconfig
+PRE_DEFCONFIG_CMDS="KCONFIG_CONFIG=${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/${DEFCONFIG} ${ROOT_DIR}/${KERNEL_DIR}/scripts/kconfig/merge_config.sh -m -r ${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/gki_defconfig ${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/rock_612.fragment"
+POST_DEFCONFIG_CMDS="rm -f ${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/${DEFCONFIG}"
+
+# Mandatory rock / mt6789 environment variables
+BUILD_TARGET_PRODUCT=rock
+KRN_PROJECT=ROCK
+TARGET_BUILD_VARIANT=user
+MTK_PLATFORM=mt6789
+
+# Connectivity (WLAN / BT / FM)
+export MODULE_NAME="wlan_drv_gen4m_6789"
+export MTK_ANDROID_EMI="y"
+export WIFI_IP_SET="1"
+export MTK_ANDROID_WMT="y"
+export WLAN_CHIP_ID="6789"
+export MTK_COMBO_CHIP="SOC2_1X1"
+export CONFIG_MTK_COMBO_WIFI_HIF="axi"
+export MTK_WLAN_SERVICE="yes"
+export ADAPTOR_MODULE_NAME="wmt_chrdev_wifi"
+export BT_PLATFORM="connac1x"
+export CFG_FM_PLAT="mt6631_6635"
+export CFG_FM_CHIP_ID="${CFG_FM_PLAT}"
+
+# GPU (Mali Valhall r32p1 mt6789)
+export MTK_PLATFORM_VERSION="mt6789"
+export LOCAL_MTK_GPU_VERSION="mali_valhall_r32p1_mt6789"
+export BUILD_RULE="OOT"
+export CONFIG_MALI_MEMORY_GROUP_MANAGER="y"
+export CONFIG_MALI_PROTECTED_MEMORY_ALLOCATOR="y"
+
+MAKE_GOALS="
+vmlinux
+Image
+Image.gz
+modules
+dtbs
+"
+
+FILES="
+vmlinux
+System.map
+Module.symvers
+arch/arm64/boot/Image
+arch/arm64/boot/Image.gz
+arch/arm64/boot/dts/mediatek/rock.dtb
+arch/arm64/boot/dts/mediatek/mt6789.dtb
+"
+
+IN_KERNEL_MODULES=1
+DO_NOT_STRIP_MODULES=0
+SKIP_CP_KERNEL_HDR=1
+
+EXT_MODULES="
+${EXT_MODULES}
+vendor/mediatek/kernel_modules/gpu
+vendor/mediatek/kernel_modules/met_drv_v3
+vendor/mediatek/kernel_modules/connectivity/common
+vendor/mediatek/kernel_modules/connectivity/conninfra
+vendor/mediatek/kernel_modules/connectivity/connfem
+vendor/mediatek/kernel_modules/connectivity/wlan/adaptor
+vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m
+vendor/mediatek/kernel_modules/connectivity/bt/mt66xx/wmt
+vendor/mediatek/kernel_modules/connectivity/gps/gps_stp
+vendor/mediatek/kernel_modules/connectivity/gps/data_link/plat/v010
+vendor/mediatek/kernel_modules/connectivity/gps/data_link/plat/v030
+vendor/mediatek/kernel_modules/connectivity/gps/data_link/plat/v050
+vendor/mediatek/kernel_modules/connectivity/gps/gps_pwr
+vendor/mediatek/kernel_modules/connectivity/gps/gps_scp
+vendor/mediatek/kernel_modules/connectivity/fmradio
+"

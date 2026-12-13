@@ -7,6 +7,7 @@
 #define _UFS_MEDIATEK_H
 
 #include <linux/bitops.h>
+#include <linux/semaphore.h>
 
 /*
  * MCQ define and struct
@@ -184,6 +185,10 @@ struct ufs_mtk_host {
 	bool is_mcq_intr_enabled;
 	int mcq_nr_intr;
 	struct ufs_mtk_mcq_intr_info mcq_intr_info[UFSHCD_MAX_Q_NR];
+#if IS_ENABLED(CONFIG_MTK_RPMB)
+	struct scsi_device *sdev_rpmb;
+	struct semaphore rpmb_sem;
+#endif
 };
 
 /* MTK delay of autosuspend: 500 ms */
@@ -191,5 +196,22 @@ struct ufs_mtk_host {
 
 /* MTK RTT support number */
 #define MTK_MAX_NUM_RTT 2
+
+enum {
+	BOOTDEV_SDMMC = 1,
+	BOOTDEV_UFS   = 2
+};
+
+struct tag_bootmode {
+	u32 size;
+	u32 tag;
+	u32 bootmode;
+	u32 boottype;
+};
+
+#if IS_ENABLED(CONFIG_MTK_RPMB)
+struct rpmb_dev;
+struct rpmb_dev *ufs_mtk_rpmb_get_raw_dev(void);
+#endif
 
 #endif /* !_UFS_MEDIATEK_H */

@@ -74,3 +74,6 @@ obj-$(CONFIG_MARVELL_CN10K_DPI)	+= mrvl_cn10k_dpi.o
 obj-y				+= keba/
 obj-$(CONFIG_UID_SYS_STATS)	+= uid_sys_stats.o
 obj-$(CONFIG_PKVM_SMC_FILTER)  += pkvm-smc/
+obj-$(CONFIG_HQ_SYSFS_SUPPORT)	+= hqsysfs/
+obj-$(CONFIG_MI_MEMORY_SYSFS)	+= mi-memory/
+obj-y				+= mediatek/

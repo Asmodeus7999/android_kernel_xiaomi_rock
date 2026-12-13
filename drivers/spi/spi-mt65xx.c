@@ -209,7 +209,23 @@ static const struct mtk_spi_compatible mt8183_compat = {
 	.enhance_timing = true,
 };
 
+static const struct mtk_spi_compatible mt6789_compat = {
+	.need_pad_sel = true,
+	.must_tx = true,
+	.enhance_timing = true,
+	.dma_ext = true,
+	.no_need_unprepare = false,
+};
+
 static const struct mtk_spi_compatible mt6893_compat = {
+	.need_pad_sel = true,
+	.must_tx = true,
+	.enhance_timing = true,
+	.dma_ext = true,
+	.no_need_unprepare = true,
+};
+
+static const struct mtk_spi_compatible mt6983_compat = {
 	.need_pad_sel = true,
 	.must_tx = true,
 	.enhance_timing = true,
@@ -242,6 +258,9 @@ static const struct of_device_id mtk_spi_of_match[] = {
 	{ .compatible = "mediatek,mt6765-spi",
 		.data = (void *)&mt6765_compat,
 	},
+	{ .compatible = "mediatek,mt6789-spi",
+		.data = (void *)&mt6789_compat,
+	},
 	{ .compatible = "mediatek,mt7622-spi",
 		.data = (void *)&mt7622_compat,
 	},
@@ -262,6 +281,9 @@ static const struct of_device_id mtk_spi_of_match[] = {
 	},
 	{ .compatible = "mediatek,mt6893-spi",
 		.data = (void *)&mt6893_compat,
+	},
+	{ .compatible = "mediatek,mt6983-spi",
+		.data = (void *)&mt6983_compat,
 	},
 	{}
 };
@@ -482,10 +504,10 @@ static void mtk_spi_set_cs(struct spi_device *spi, bool enable)
 static void mtk_spi_prepare_transfer(struct spi_controller *host,
 				     u32 speed_hz)
 {
-	u32 div, sck_time, reg_val;
+	u32 div, sck_time, reg_val, cs_setup_reg_val, cs_setup_time;
 	struct mtk_spi *mdata = spi_controller_get_devdata(host);
 
-	if (speed_hz < mdata->spi_clk_hz / 2)
+	if (speed_hz && (speed_hz < mdata->spi_clk_hz / 2))
 		div = DIV_ROUND_UP(mdata->spi_clk_hz, speed_hz);
 	else
 		div = 1;
@@ -501,6 +523,19 @@ static void mtk_spi_prepare_transfer(struct spi_controller *host,
 		reg_val |= (((sck_time - 1) & 0xffff)
 			   << SPI_CFG2_SCK_LOW_OFFSET);
 		writel(reg_val, mdata->base + SPI_CFG2_REG);
+
+		/* setting default value to protect the potential issue
+		 * which caused by user missing to set this value.
+		 */
+		reg_val = readl(mdata->base + SPI_CFG0_REG);
+		cs_setup_reg_val = (reg_val >> SPI_ADJUST_CFG0_CS_SETUP_OFFSET) & 0xffff;
+		if (cs_setup_reg_val == 0) {
+			cs_setup_time = sck_time * 2;
+			reg_val &= ~(0xffff << SPI_ADJUST_CFG0_CS_SETUP_OFFSET);
+			reg_val |= (((cs_setup_time - 1) & 0xffff)
+				   << SPI_ADJUST_CFG0_CS_SETUP_OFFSET);
+			writel(reg_val, mdata->base + SPI_CFG0_REG);
+		}
 	} else {
 		reg_val = readl(mdata->base + SPI_CFG0_REG);
 		reg_val &= ~(0xff << SPI_CFG0_SCK_HIGH_OFFSET);
@@ -1245,14 +1280,22 @@ static int mtk_spi_probe(struct platform_device *pdev)
 	}
 
 	if (mdata->dev_comp->need_pad_sel) {
-		if (mdata->pad_num != host->num_chipselect)
-			return dev_err_probe(dev, -EINVAL,
-				"pad_num does not match num_chipselect(%d != %d)\n",
-				mdata->pad_num, host->num_chipselect);
+		if (mdata->pad_num != host->num_chipselect) {
+			if (!host->cs_gpiods && mdata->pad_num > host->num_chipselect) {
+				dev_info(dev,
+					 "setting num_chipselect to pad_num (%d)\n",
+					 mdata->pad_num);
+				host->num_chipselect = mdata->pad_num;
+			} else {
+				return dev_err_probe(dev, -EINVAL,
+					"pad_num does not match num_chipselect(%d != %d)\n",
+					mdata->pad_num, host->num_chipselect);
+			}
+		}
 
 		if (!host->cs_gpiods && host->num_chipselect > 1)
-			return dev_err_probe(dev, -EINVAL,
-				"cs_gpios not specified and num_chipselect > 1\n");
+			dev_warn(dev,
+				 "cs_gpios not specified and num_chipselect > 1\n");
 	}
 
 	if (mdata->dev_comp->dma_ext)
@@ -1418,6 +1461,22 @@ static int mtk_spi_runtime_resume(struct device *dev)
 	return 0;
 }
 #endif /* CONFIG_PM */
+
+void mt_spi_disable_master_clk(struct spi_device *spidev)
+{
+	struct mtk_spi *ms = spi_controller_get_devdata(spidev->controller);
+
+	clk_disable_unprepare(ms->spi_clk);
+}
+EXPORT_SYMBOL(mt_spi_disable_master_clk);
+
+void mt_spi_enable_master_clk(struct spi_device *spidev)
+{
+	struct mtk_spi *ms = spi_controller_get_devdata(spidev->controller);
+
+	(void)clk_prepare_enable(ms->spi_clk);
+}
+EXPORT_SYMBOL(mt_spi_enable_master_clk);
 
 static const struct dev_pm_ops mtk_spi_pm = {
 	SET_SYSTEM_SLEEP_PM_OPS(mtk_spi_suspend, mtk_spi_resume)

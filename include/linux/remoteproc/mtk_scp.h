@@ -54,11 +54,11 @@ void scp_put(struct mtk_scp *scp);
 struct device *scp_get_device(struct mtk_scp *scp);
 struct rproc *scp_get_rproc(struct mtk_scp *scp);
 
-int scp_ipi_register(struct mtk_scp *scp, u32 id, scp_ipi_handler_t handler,
+int mtk_scp_ipi_register(struct mtk_scp *scp, u32 id, scp_ipi_handler_t handler,
 		     void *priv);
-void scp_ipi_unregister(struct mtk_scp *scp, u32 id);
+void mtk_scp_ipi_unregister(struct mtk_scp *scp, u32 id);
 
-int scp_ipi_send(struct mtk_scp *scp, u32 id, void *buf, unsigned int len,
+int mtk_rproc_scp_ipi_send(struct mtk_scp *scp, u32 id, void *buf, unsigned int len,
 		 unsigned int wait);
 
 unsigned int scp_get_vdec_hw_capa(struct mtk_scp *scp);

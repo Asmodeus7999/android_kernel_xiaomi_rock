@@ -117,3 +117,14 @@ obj-$(CONFIG_TOUCHSCREEN_IQS5XX)	+= iqs5xx.o
 obj-$(CONFIG_TOUCHSCREEN_IQS7211)	+= iqs7211.o
 obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
 obj-$(CONFIG_TOUCHSCREEN_HIMAX_HX83112B)	+= himax_hx83112b.o
+
+TOUCH_LISTS := $(subst ",,$(CONFIG_TOUCHSCREEN_MTK_TOUCH))
+obj-y += $(foreach TOUCH,$(TOUCH_LISTS),$(TOUCH)/)
+
+ifneq ($(wildcard $(srctree)/$(src)/k6983v1_64_alpha),)
+obj-$(CONFIG_TOUCHSCREEN_MT6983_ALPHA_SUPPORT) += k6983v1_64_alpha/
+endif
+
+ifneq ($(wildcard $(srctree)/$(src)/k6895v1_64_95t_alpha),)
+obj-$(CONFIG_TOUCHSCREEN_MT6895_ALPHA_SUPPORT) += k6895v1_64_95t_alpha/
+endif

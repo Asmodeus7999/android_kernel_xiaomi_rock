@@ -17,6 +17,8 @@
 #include <linux/slab.h>
 #include <linux/platform_device.h>
 
+#if IS_ENABLED(CONFIG_NVMEM_MTK_EFUSE)
+
 #define MTK_SOCINFO_ENTRY(_soc_name, _segment_name, _marketing_name, _cell_data1, _cell_data2) {\
 	.soc_name = _soc_name,									\
 	.segment_name = _segment_name,								\
@@ -196,4 +198,44 @@ module_platform_driver(mtk_socinfo);
 
 MODULE_AUTHOR("William-TW LIN <william-tw.lin@mediatek.com>");
 MODULE_DESCRIPTION("MediaTek socinfo driver");
+#else
+static struct soc_device *soc_dev;
+static struct soc_device_attribute *attrs;
+
+static int __init mediatek_socinfo_init(void)
+{
+	struct device_node *np;
+
+	attrs = kzalloc(sizeof(*attrs), GFP_KERNEL);
+	if (!attrs)
+		return -ENODEV;
+
+	attrs->family = "Mediatek";
+
+	np = of_find_node_by_path("/");
+	of_property_read_string(np, "model", &attrs->soc_id);
+	of_node_put(np);
+
+	soc_dev = soc_device_register(attrs);
+	if (IS_ERR(soc_dev)) {
+		kfree(attrs);
+		return PTR_ERR(soc_dev);
+	}
+
+	pr_info("%s SoC detected.\n", attrs->soc_id);
+
+	return 0;
+}
+module_init(mediatek_socinfo_init);
+
+static void __exit mediatek_socinfo_exit(void)
+{
+	if (soc_dev)
+		soc_device_unregister(soc_dev);
+	kfree(attrs);
+}
+module_exit(mediatek_socinfo_exit);
+
+MODULE_DESCRIPTION("MediaTek SoC Info Sysfs Interface");
+#endif
 MODULE_LICENSE("GPL");

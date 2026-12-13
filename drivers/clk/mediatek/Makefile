@@ -1,6 +1,37 @@
 # SPDX-License-Identifier: GPL-2.0
-obj-$(CONFIG_COMMON_CLK_MEDIATEK) += clk-mtk.o clk-pll.o clk-gate.o clk-apmixed.o clk-cpumux.o reset.o clk-mux.o
+ccflags-y += -DUSE_FHCTL_MCUPM
+ccflags-y += -DUSE_FHCTL_GPUEB
+ccflags-y += -I$(srctree)/drivers/misc/mediatek/include/
+ccflags-y += -I$(srctree)/include/linux/soc/mediatek/
+ccflags-y += -I$(srctree)/drivers/misc/mediatek/sspm/
+ccflags-y += -I$(srctree)/drivers/misc/mediatek/mcupm/
+ccflags-y += -I$(srctree)/drivers/gpu/mediatek/gpueb/
+
+obj-$(CONFIG_COMMON_CLK_MEDIATEK) += clk-mtk.o clk-pll.o clk-gate.o clk-apmixed.o clk-cpumux.o reset.o clk-mux.o \
+				     clkchk.o clk-fmeter.o mtk-pd-chk.o clkdbg.o
+obj-$(CONFIG_COMMON_CLK_MTK_DISABLE_UNUSED) += clk-disable-unused.o
 obj-$(CONFIG_COMMON_CLK_MEDIATEK_FHCTL) += clk-fhctl.o clk-pllfh.o
+
+obj-$(CONFIG_COMMON_CLK_MT6789) += clk-mt6789.o clk-bringup.o \
+				   clk-chk-mt6789.o clk-fmeter-mt6789.o pd-chk-mt6789.o clk-dbg-mt6789.o
+clk-chk-mt6789-$(CONFIG_COMMON_CLK_MT6789) += clkchk-mt6789.o
+pd-chk-mt6789-$(CONFIG_COMMON_CLK_MT6789) += mtk-pd-chk-mt6789.o
+clk-dbg-mt6789-$(CONFIG_COMMON_CLK_MT6789) += clkdbg-mt6789.o
+
+obj-$(CONFIG_COMMON_CLK_MT6789_AUDIOSYS) += clk-mt6789-audiosys.o
+obj-$(CONFIG_COMMON_CLK_MT6789_CAM) += clk-mt6789-cam.o
+obj-$(CONFIG_COMMON_CLK_MT6789_MMSYS) += clk-mt6789-mmsys.o
+obj-$(CONFIG_COMMON_CLK_MT6789_DISP_DSC) += clk-mt6789-disp_dsc.o
+obj-$(CONFIG_COMMON_CLK_MT6789_IMG) += clk-mt6789-img.o
+obj-$(CONFIG_COMMON_CLK_MT6789_I2C) += clk-mt6789-i2c.o
+obj-$(CONFIG_COMMON_CLK_MT6789_IMP_IIC_WRAP_EN) += clk-mt6789-impen.o
+obj-$(CONFIG_COMMON_CLK_MT6789_BUS) += clk-mt6789-bus.o
+obj-$(CONFIG_COMMON_CLK_MT6789_MFG) += clk-mt6789-mfgcfg.o
+obj-$(CONFIG_COMMON_CLK_MT6789_VCODEC) += clk-mt6789-vcodec.o
+
+obj-$(CONFIG_COMMON_CLK_MTK_FREQ_HOPPING) += fhctl.o
+fhctl-y += clk-mtk-fhctl.o clk-fhctl-ap.o clk-fhctl-pll.o clk-fhctl-mcupm.o clk-fhctl-gpueb.o
+fhctl-$(CONFIG_DEBUG_FS) += clk-fhctl-debug.o
 
 obj-$(CONFIG_COMMON_CLK_MT6765) += clk-mt6765.o
 obj-$(CONFIG_COMMON_CLK_MT6765_AUDIOSYS) += clk-mt6765-audio.o

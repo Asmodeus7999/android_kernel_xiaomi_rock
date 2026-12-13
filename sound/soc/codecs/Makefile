@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0
+ifneq ($(CONFIG_MTK_TINYSYS_SCP_SUPPORT),)
+ccflags-y += -I$(srctree)/drivers/misc/mediatek/scp/include
+endif
+
 snd-soc-88pm860x-y := 88pm860x-codec.o
 snd-soc-ab8500-codec-y := ab8500-codec.o
 snd-soc-ac97-y := ac97.o
@@ -179,6 +183,7 @@ snd-soc-msm8916-digital-y := msm8916-wcd-digital.o
 snd-soc-mt6351-y := mt6351.o
 snd-soc-mt6357-y := mt6357.o
 snd-soc-mt6358-y := mt6358.o
+snd-soc-mt6366-objs := mt6358.o
 snd-soc-mt6359-y := mt6359.o
 snd-soc-mt6359-accdet-y := mt6359-accdet.o
 snd-soc-mt6660-y := mt6660.o
@@ -582,6 +587,12 @@ obj-$(CONFIG_SND_SOC_MSM8916_WCD_DIGITAL) +=snd-soc-msm8916-digital.o
 obj-$(CONFIG_SND_SOC_MT6351)	+= snd-soc-mt6351.o
 obj-$(CONFIG_SND_SOC_MT6357)	+= snd-soc-mt6357.o
 obj-$(CONFIG_SND_SOC_MT6358)	+= snd-soc-mt6358.o
+obj-$(CONFIG_SND_SOC_MT6366)	+= snd-soc-mt6366.o
+obj-$(CONFIG_SND_SOC_MT6338_ACCDET) += mt6338-accdet.o
+obj-$(CONFIG_SND_SOC_MT6359P_ACCDET) += mt6359p-accdet.o
+obj-$(CONFIG_SND_SOC_MT6366_ACCDET) += mt6358-accdet.o
+obj-$(CONFIG_SND_SOC_MT6368_ACCDET) += mt6368-accdet.o
+obj-$(CONFIG_SND_SOC_MT6369_ACCDET) += mt6369-accdet.o
 obj-$(CONFIG_SND_SOC_MT6359)	+= snd-soc-mt6359.o
 obj-$(CONFIG_SND_SOC_MT6359_ACCDET) += mt6359-accdet.o
 obj-$(CONFIG_SND_SOC_MT6660)	+= snd-soc-mt6660.o
@@ -822,3 +833,9 @@ obj-$(CONFIG_SND_SOC_LPASS_TX_MACRO)	+= snd-soc-lpass-tx-macro.o
 
 # Mux
 obj-$(CONFIG_SND_SOC_SIMPLE_MUX)	+= snd-soc-simple-mux.o
+
+# Smart PA / MTK Rock codecs
+obj-$(CONFIG_SND_SOC_AW87XXX) += awinic/
+obj-$(CONFIG_SND_SOC_RT5512) += richtek/
+obj-$(CONFIG_SND_SOC_TFA9874) += tfa98xx/
+obj-y += sia81xx/

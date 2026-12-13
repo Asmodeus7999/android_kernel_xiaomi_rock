@@ -149,6 +149,15 @@ config PINCTRL_MT6779
 	help
 	  Say yes here to support pin controller and gpio driver
 	  on MediaTek MT6779 SoC.
+
+config PINCTRL_MT6789
+	tristate "MediaTek MT6789 pin control"
+	depends on OF
+	depends on ARM64 || COMPILE_TEST
+	select PINCTRL_MTK_PARIS
+	help
+	  Say yes here to support pin controller and gpio driver
+	  on MediaTek MT6789 SoC.
 	  In MTK platform, we support virtual gpio and use it to
 	  map specific eint which doesn't have real gpio pin.
 
@@ -256,6 +265,14 @@ config PINCTRL_MT8516
 	select PINCTRL_MTK
 
 # For PMIC
+config PINCTRL_MT6373
+	tristate "MediaTek MT6373 pin control"
+	depends on OF
+	depends on ARM64 || COMPILE_TEST
+	select PINCTRL_MTK_PARIS
+	help
+	  Say yes here to support MT6373 PMIC pin controller and gpio driver.
+
 config PINCTRL_MT6397
 	bool "MediaTek MT6397 pin control"
 	depends on MFD_MT6397 || COMPILE_TEST

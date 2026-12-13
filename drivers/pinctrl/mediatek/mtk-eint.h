@@ -11,6 +11,8 @@
 
 #include <linux/irqdomain.h>
 
+#define MAX_PIN 256
+
 struct mtk_eint_regs {
 	unsigned int	stat;
 	unsigned int	ack;
@@ -30,6 +32,33 @@ struct mtk_eint_regs {
 	unsigned int	dbnc_ctrl;
 	unsigned int	dbnc_set;
 	unsigned int	dbnc_clr;
+	unsigned int	raw_stat;
+};
+
+struct mtk_eint_ops {
+	void (*ack)(struct irq_data *d);
+};
+
+struct mtk_eint_compatible {
+	struct mtk_eint_ops ops;
+	const struct mtk_eint_regs *regs;
+};
+
+struct mtk_eint_pin {
+	bool enabled;
+	u8 instance;
+	u8 index;
+	bool debounce;
+	bool dual_edge;
+};
+
+struct mtk_eint_instance {
+	const char *name;
+	void __iomem *base;
+	unsigned int number;
+	u8 pin_list[MAX_PIN];
+	unsigned int *wake_mask;
+	unsigned int *cur_mask;
 };
 
 struct mtk_eint_hw {
@@ -69,6 +98,14 @@ struct mtk_eint {
 	const struct mtk_eint_regs *regs;
 	u16 num_db_time;
 
+	/* Multi-instance EINT (v2) fields */
+	struct mtk_eint_pin *pins;
+	struct mtk_eint_instance *instances;
+	unsigned int total_pin_number;
+	unsigned int instance_number;
+	unsigned int dump_target_eint;
+	const struct mtk_eint_compatible *comp;
+
 	/* Used to fit into various pinctrl device */
 	void *pctl;
 	const struct mtk_eint_xt *gpio_xlate;
@@ -81,6 +118,13 @@ int mtk_eint_do_resume(struct mtk_eint *eint);
 int mtk_eint_set_debounce(struct mtk_eint *eint, unsigned long eint_n,
 			  unsigned int debounce);
 int mtk_eint_find_irq(struct mtk_eint *eint, unsigned long eint_n);
+int mtk_eint_v2_do_init(struct mtk_eint *eint);
+int mtk_eint_v2_do_suspend(struct mtk_eint *eint);
+int mtk_eint_v2_do_resume(struct mtk_eint *eint);
+int mtk_eint_v2_set_debounce(struct mtk_eint *eint, unsigned long eint_n,
+			     unsigned int debounce);
+int mtk_eint_v2_find_irq(struct mtk_eint *eint, unsigned long eint_n);
+int dump_eint_pin_status(unsigned int eint_num, char *buf, unsigned int buf_size);
 
 #else
 static inline int mtk_eint_do_init(struct mtk_eint *eint)
@@ -105,6 +149,38 @@ static inline int mtk_eint_set_debounce(struct mtk_eint *eint, unsigned long ein
 }
 
 static inline int mtk_eint_find_irq(struct mtk_eint *eint, unsigned long eint_n)
+{
+	return -EOPNOTSUPP;
+}
+
+static inline int mtk_eint_v2_do_init(struct mtk_eint *eint)
+{
+	return -EOPNOTSUPP;
+}
+
+static inline int mtk_eint_v2_do_suspend(struct mtk_eint *eint)
+{
+	return -EOPNOTSUPP;
+}
+
+static inline int mtk_eint_v2_do_resume(struct mtk_eint *eint)
+{
+	return -EOPNOTSUPP;
+}
+
+static inline int mtk_eint_v2_set_debounce(struct mtk_eint *eint, unsigned long eint_n,
+					   unsigned int debounce)
+{
+	return -EOPNOTSUPP;
+}
+
+static inline int mtk_eint_v2_find_irq(struct mtk_eint *eint, unsigned long eint_n)
+{
+	return -EOPNOTSUPP;
+}
+
+static inline int dump_eint_pin_status(unsigned int eint_num, char *buf,
+				       unsigned int buf_size)
 {
 	return -EOPNOTSUPP;
 }

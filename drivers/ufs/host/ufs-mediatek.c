@@ -28,6 +28,204 @@
 #include "ufs-mediatek.h"
 #include "ufs-mediatek-sip.h"
 
+#if IS_ENABLED(CONFIG_MTK_RPMB)
+#include <linux/async.h>
+#include <linux/blk_types.h>
+#include <linux/unaligned.h>
+#include <scsi/scsi.h>
+#include <scsi/scsi_dbg.h>
+#include <scsi/scsi_device.h>
+#include <scsi/scsi_proto.h>
+#include "rpmb_mtk_core.h"
+
+#define SEC_PROTOCOL_UFS		0xEC
+#define SEC_SPECIFIC_UFS_RPMB		0x0001
+#define SEC_PROTOCOL_CMD_SIZE		12
+#define SEC_PROTOCOL_RETRIES		3
+#define SEC_PROTOCOL_RETRIES_ON_RESET	5
+#define SEC_PROTOCOL_TIMEOUT		msecs_to_jiffies(30000)
+
+static int ufs_mtk_rpmb_security_out(struct scsi_device *sdev,
+				     struct rpmb_frame *frames, u32 cnt)
+{
+	struct scsi_sense_hdr sshdr = {0};
+	struct scsi_exec_args exec_args = {
+		.sshdr = &sshdr,
+	};
+	u32 trans_len = cnt * sizeof(struct rpmb_frame);
+	int reset_retries = SEC_PROTOCOL_RETRIES_ON_RESET;
+	int ret;
+	u8 cmd[SEC_PROTOCOL_CMD_SIZE];
+
+	memset(cmd, 0, SEC_PROTOCOL_CMD_SIZE);
+	cmd[0] = SECURITY_PROTOCOL_OUT;
+	cmd[1] = SEC_PROTOCOL_UFS;
+	put_unaligned_be16(SEC_SPECIFIC_UFS_RPMB, cmd + 2);
+	cmd[4] = 0;
+	put_unaligned_be32(trans_len, cmd + 6);
+
+retry:
+	ret = scsi_execute_cmd(sdev, cmd, REQ_OP_DRV_OUT,
+			       frames, trans_len,
+			       SEC_PROTOCOL_TIMEOUT, SEC_PROTOCOL_RETRIES,
+			       &exec_args);
+
+	if (ret && scsi_sense_valid(&sshdr) &&
+	    sshdr.sense_key == UNIT_ATTENTION)
+		if (--reset_retries > 0)
+			goto retry;
+
+	if (ret)
+		dev_err(&sdev->sdev_gendev, "%s: failed with err %0x\n",
+			__func__, ret);
+
+	if (ret && scsi_sense_valid(&sshdr))
+		scsi_print_sense_hdr(sdev, "rpmb: security out", &sshdr);
+
+	return ret;
+}
+
+static int ufs_mtk_rpmb_security_in(struct scsi_device *sdev,
+				    struct rpmb_frame *frames, u32 cnt)
+{
+	struct scsi_sense_hdr sshdr = {0};
+	struct scsi_exec_args exec_args = {
+		.sshdr = &sshdr,
+	};
+	u32 alloc_len = cnt * sizeof(struct rpmb_frame);
+	int reset_retries = SEC_PROTOCOL_RETRIES_ON_RESET;
+	int ret;
+	u8 cmd[SEC_PROTOCOL_CMD_SIZE];
+
+	memset(cmd, 0, SEC_PROTOCOL_CMD_SIZE);
+	cmd[0] = SECURITY_PROTOCOL_IN;
+	cmd[1] = SEC_PROTOCOL_UFS;
+	put_unaligned_be16(SEC_SPECIFIC_UFS_RPMB, cmd + 2);
+	cmd[4] = 0;
+	put_unaligned_be32(alloc_len, cmd + 6);
+
+retry:
+	ret = scsi_execute_cmd(sdev, cmd, REQ_OP_DRV_IN,
+			       frames, alloc_len,
+			       SEC_PROTOCOL_TIMEOUT, SEC_PROTOCOL_RETRIES,
+			       &exec_args);
+
+	if (ret && scsi_sense_valid(&sshdr) &&
+	    sshdr.sense_key == UNIT_ATTENTION)
+		if (--reset_retries > 0)
+			goto retry;
+
+	if (ret)
+		dev_err(&sdev->sdev_gendev, "%s: failed with err %0x\n",
+			__func__, ret);
+
+	if (ret && scsi_sense_valid(&sshdr))
+		scsi_print_sense_hdr(sdev, "rpmb: security in", &sshdr);
+
+	return ret;
+}
+
+static int ufs_mtk_rpmb_cmd_seq(struct device *dev,
+				struct rpmb_cmd *cmds, u32 ncmds)
+{
+	unsigned long flags;
+	struct ufs_hba *hba = dev_get_drvdata(dev);
+	struct ufs_mtk_host *host;
+	struct scsi_device *sdev;
+	struct rpmb_cmd *cmd;
+	int i;
+	int ret;
+
+	host = ufshcd_get_variant(hba);
+
+	spin_lock_irqsave(hba->host->host_lock, flags);
+	sdev = host->sdev_rpmb;
+	if (sdev) {
+		ret = scsi_device_get(sdev);
+		if (!ret && !scsi_device_online(sdev)) {
+			ret = -ENODEV;
+			scsi_device_put(sdev);
+		}
+	} else {
+		ret = -ENODEV;
+	}
+	spin_unlock_irqrestore(hba->host->host_lock, flags);
+	if (ret)
+		return ret;
+
+	down(&host->rpmb_sem);
+	scsi_autopm_get_device(sdev);
+
+	for (ret = 0, i = 0; i < ncmds && !ret; i++) {
+		cmd = &cmds[i];
+		if (cmd->flags & RPMB_F_WRITE)
+			ret = ufs_mtk_rpmb_security_out(sdev, cmd->frames,
+							cmd->nframes);
+		else
+			ret = ufs_mtk_rpmb_security_in(sdev, cmd->frames,
+						       cmd->nframes);
+	}
+
+	scsi_autopm_put_device(sdev);
+	up(&host->rpmb_sem);
+
+	scsi_device_put(sdev);
+	return ret;
+}
+
+static struct rpmb_ops ufs_mtk_rpmb_dev_ops = {
+	.cmd_seq = ufs_mtk_rpmb_cmd_seq,
+	.type = RPMB_TYPE_UFS,
+};
+static struct rpmb_dev *rawdev_ufs_rpmb;
+
+static void ufs_mtk_rpmb_add(void *data, async_cookie_t cookie)
+{
+	int err;
+	u8 rw_size = 1;
+	struct rpmb_dev *rdev;
+	struct ufs_mtk_host *host;
+	struct ufs_hba *hba = (struct ufs_hba *)data;
+
+	host = ufshcd_get_variant(hba);
+	if (!host->sdev_rpmb)
+		return;
+
+	err = ufshcd_read_desc_param(hba, QUERY_DESC_IDN_GEOMETRY, 0,
+				     GEOMETRY_DESC_PARAM_RPMB_RW_SIZE,
+				     &rw_size, sizeof(rw_size));
+	if (err || !rw_size) {
+		dev_warn(hba->dev, "%s: cannot get rpmb rw limit %d\n",
+			 dev_name(hba->dev), err);
+		rw_size = 1;
+	}
+
+	dev_info(hba->dev, "rpmb rw_size: %d\n", rw_size);
+	ufs_mtk_rpmb_dev_ops.reliable_wr_cnt = rw_size;
+
+	if (unlikely(scsi_device_get(host->sdev_rpmb)))
+		return;
+
+	rdev = rpmb_dev_register(hba->dev, &ufs_mtk_rpmb_dev_ops);
+	if (IS_ERR(rdev)) {
+		dev_warn(hba->dev, "%s: cannot register to rpmb %ld\n",
+			 dev_name(hba->dev), PTR_ERR(rdev));
+		goto out_put_dev;
+	}
+
+	rawdev_ufs_rpmb = rdev;
+
+out_put_dev:
+	scsi_device_put(host->sdev_rpmb);
+}
+
+struct rpmb_dev *ufs_mtk_rpmb_get_raw_dev(void)
+{
+	return rawdev_ufs_rpmb;
+}
+EXPORT_SYMBOL_GPL(ufs_mtk_rpmb_get_raw_dev);
+#endif
+
 static int  ufs_mtk_config_mcq(struct ufs_hba *hba, bool irq);
 
 #define CREATE_TRACE_POINTS
@@ -1011,6 +1209,7 @@ failed:
 		host->mcq_intr_info[i].irq = MTK_MCQ_INVALID_IRQ;
 
 	host->mcq_nr_intr = 0;
+	host->caps |= UFS_MTK_CAP_DISABLE_MCQ;
 }
 
 /**
@@ -1162,6 +1361,11 @@ static int ufs_mtk_pre_pwr_change(struct ufs_hba *hba,
 	if (dev_max_params->pwr_rx == SLOW_MODE ||
 	    dev_max_params->pwr_tx == SLOW_MODE)
 		host_params.desired_working_mode = UFS_PWM_MODE;
+
+	if (of_property_read_bool(hba->dev->of_node, "ufs_limit_num_lanes_rx_1")) {
+		dev_info(hba->dev, "Number Of Active Lanes RX limited to 1\n");
+		host_params.rx_lanes = 1;
+	}
 
 	ret = ufshcd_negotiate_pwr_params(&host_params, dev_max_params, dev_req_params);
 	if (ret) {
@@ -1899,10 +2103,22 @@ static int ufs_mtk_config_esi(struct ufs_hba *hba)
 static void ufs_mtk_config_scsi_dev(struct scsi_device *sdev)
 {
 	struct ufs_hba *hba = shost_priv(sdev->host);
+#if IS_ENABLED(CONFIG_MTK_RPMB)
+	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+#endif
 
 	dev_dbg(hba->dev, "lu %llu scsi device configured", sdev->lun);
 	if (sdev->lun == 2)
 		blk_queue_flag_set(QUEUE_FLAG_SAME_FORCE, sdev->request_queue);
+
+#if IS_ENABLED(CONFIG_MTK_RPMB)
+	if (sdev->lun == ((UFS_UPIU_RPMB_WLUN & ~UFS_UPIU_WLUN_ID) |
+			  SCSI_W_LUN_BASE) && !host->sdev_rpmb) {
+		host->sdev_rpmb = sdev;
+		sema_init(&host->rpmb_sem, 1);
+		async_schedule(ufs_mtk_rpmb_add, hba);
+	}
+#endif
 }
 
 /*

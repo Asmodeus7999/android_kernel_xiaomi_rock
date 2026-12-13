@@ -588,6 +588,18 @@ config HW_RANDOM_ROCKCHIP
 
 	  If unsure, say Y.
 
+config HW_RANDOM_SECURE
+	tristate "MediaTek Security Random Number Generator support"
+	depends on ARM64 && HAVE_ARM_SMCCC
+	help
+	  This driver provides kernel-side support for the True Random Number
+	  Generator provided by secure world via SMC/HVC.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called sec-rng.
+
+	  If unsure, say N.
+
 endif # HW_RANDOM
 
 config UML_RANDOM
