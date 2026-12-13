@@ -511,3 +511,12 @@ CONFIG_MTK_APUSYS_VPU=y
 # CONFIG_MTK_APUSYS_VPU_DEBUG is not set
 CONFIG_MTK_VPU_SUPPORT=y
 CONFIG_MTK_APUSYS_EDMA_SUPPORT=y
+
+# Rust support (ThinLTO-compatible; MODVERSIONS disabled since GENDWARFKSYMS requires !LTO)
+CONFIG_RUST=y
+CONFIG_ASHMEM_RUST=y
+CONFIG_ANDROID_BINDER_IPC_RUST=m
+# CONFIG_MODVERSIONS is not set
+
+# Prevent legacy MTK 5.10 drivers from instant-panicking on UBSAN brk #0x5512 traps (log warnings instead)
+# CONFIG_UBSAN_TRAP is not set

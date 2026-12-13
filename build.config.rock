@@ -8,11 +8,13 @@ LLVM_IAS=1
 HERMETIC_TOOLCHAIN=0
 CLANG_PREBUILT_BIN=prebuilts-master/clang/host/linux-x86/clang-r563880b/bin
 BUILDTOOLS_PREBUILT_BIN=build/build-tools/path/linux-x86
+export PATH="${HOME}/.cargo/bin:${PATH}"
+export LIBCLANG_PATH="${ROOT_DIR}/prebuilts-master/clang/host/linux-x86/clang-r563880b/lib"
 
 # Use host /usr/include (modern elf.h required by 6.12 modpost.c) with prebuilt kernel-build-tools libs + lld/compiler-rt
 HOSTCFLAGS="-I${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/include"
 HOSTCXXFLAGS="-I${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/include"
-HOSTLDFLAGS="-Wl,-rpath,${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/lib64 -L${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/lib64 -fuse-ld=lld --rtlib=compiler-rt -unwindlib=none"
+HOSTLDFLAGS="-Wl,-rpath,${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/lib64 -L${HOME}/.local/lib/rust-host -L${ROOT_DIR}/prebuilts/kernel-build-tools/linux-x86/lib64 -fuse-ld=lld --rtlib=compiler-rt -unwindlib=none"
 USERCFLAGS="--sysroot=/dev/null"
 
 KCFLAGS="${KCFLAGS} -D__ANDROID_COMMON_KERNEL__"
