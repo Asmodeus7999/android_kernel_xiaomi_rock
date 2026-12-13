@@ -137,7 +137,8 @@ static int scs_handle_fde_frame(const struct eh_frame *frame,
 				bool dry_run)
 {
 	int size = frame->size - offsetof(struct eh_frame, opcodes) + 4;
-	u64 loc = (u64)offset_to_ptr(&frame->initial_loc);
+	u64 initial_loc = (u64)offset_to_ptr(&frame->initial_loc);
+	u64 loc = initial_loc;
 	const u8 *opcode = frame->opcodes;
 
 	if (fde_has_augmentation_data) {
@@ -196,7 +197,7 @@ static int scs_handle_fde_frame(const struct eh_frame *frame,
 			break;
 
 		case DW_CFA_negate_ra_state:
-			if (!dry_run)
+			if (!dry_run && loc > initial_loc)
 				scs_patch_loc(loc - 4);
 			break;
 
