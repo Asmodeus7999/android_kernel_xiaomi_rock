@@ -34,10 +34,10 @@ static int bat_id_get_adc_info(struct device *dev)
 		goto Fail;
 	}
 	g_adc_num = md_channel->channel->channel;
-	ret = iio_read_channel_raw(md_channel, &val);
+	ret = iio_read_channel_processed(md_channel, &val);
 	iio_channel_release(md_channel);
 	if (ret < 0) {
-		pr_err("iio_read_channel_raw fail\n");
+		pr_err("iio_read_channel_processed fail\n");
 		goto Fail;
 	}
 
