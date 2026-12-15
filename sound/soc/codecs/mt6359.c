@@ -6397,6 +6397,8 @@ static int mt6359_parse_dt(struct mt6359_priv *priv)
 		priv->vow_dmic_lp = 0;
 	}
 
+	of_node_put(np);
+
 	/* get auxadc channel */
 	priv->hpofs_cal_auxadc = devm_iio_channel_get(dev,
 						      "pmic_hpofs_cal");
