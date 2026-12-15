@@ -704,9 +704,13 @@ static int battery_psy_get_property(struct power_supply *psy,
 		break;
 /*L19A HQ-194874 charge_full  node by gengyifei at 2022/4/21 end*/
 	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
-		val->intval = gm->ui_soc *
-			gm->fg_table_cust_data.fg_profile[
-				gm->battery_id].q_max * 1000 / 100;
+		if (gm->algo_qmax > 0 && gm->aging_factor > 0)
+			val->intval = (int)((s64)gm->ui_soc *
+				((s64)gm->algo_qmax * gm->aging_factor / 100) / 100);
+		else
+			val->intval = gm->ui_soc *
+				gm->fg_table_cust_data.fg_profile[
+					gm->battery_id].q_max * 1000 / 100;
 		break;
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
 		/* 1 = META_BOOT, 4 = FACTORY_BOOT 5=ADVMETA_BOOT */
