@@ -3391,6 +3391,8 @@ static int psy_charger_get_property(struct power_supply *psy,
 		chg = info->dvchg1_dev;
 	else if (info->psy_dvchg2 != NULL && info->psy_dvchg2 == psy)
 		chg = info->dvchg2_dev;
+	else if (info->psy_usb != NULL && info->psy_usb == psy)
+		chg = info->chg1_dev;
 	else {
 		chr_err("%s fail\n", __func__);
 		return 0;
@@ -3573,6 +3575,8 @@ int psy_charger_set_property(struct power_supply *psy,
 		idx = DVCHG1_SETTING;
 	else if (info->psy_dvchg2 != NULL && info->psy_dvchg2 == psy)
 		idx = DVCHG2_SETTING;
+	else if (info->psy_usb != NULL && info->psy_usb == psy)
+		idx = CHG1_SETTING;
 	else {
 		chr_err("%s fail\n", __func__);
 		return 0;
@@ -3986,7 +3990,7 @@ static int mtk_charger_probe(struct platform_device *pdev)
 	info->psy_usb_desc.num_properties = ARRAY_SIZE(charger_psy_properties);
 	info->psy_usb_desc.get_property = psy_charger_get_property;
 	info->psy_usb_desc.set_property = psy_charger_set_property;
-	info->psy_dvchg_desc2.property_is_writeable =
+	info->psy_usb_desc.property_is_writeable =
 		psy_charger_property_is_writeable;
 	info->psy_usb_cfg.drv_data = info;
 	info->psy_usb = power_supply_register(&pdev->dev, &info->psy_usb_desc,
