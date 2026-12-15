@@ -3,6 +3,9 @@ export KRN_PROJECT=ROCK
 export TARGET_BUILD_VARIANT=user
 export MTK_PLATFORM=mt6789
 export KLEAF_BUILD=1
+if [ -z "${SOURCE_DATE_EPOCH:-}" ] || [ "${SOURCE_DATE_EPOCH}" = "0" ]; then
+    export SOURCE_DATE_EPOCH="$(date +%s)"
+fi
 KCFLAGS="${KCFLAGS} -D__ANDROID_COMMON_KERNEL__"
 
 # Connectivity (WLAN / BT / FM)
