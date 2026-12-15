@@ -3399,3 +3399,59 @@ pkg_zip(
 exports_files([
     "Makefile",
 ])
+
+kernel_build(
+    name = "rock",
+    srcs = [":kernel_aarch64_sources"],
+    outs = [
+        "Image",
+        "Image.gz",
+        "System.map",
+        "Module.symvers",
+        "modules.builtin",
+        "modules.builtin.modinfo",
+        "vmlinux",
+        "vmlinux.symvers",
+        "arch/arm64/boot/dts/mediatek/rock.dtb",
+        "arch/arm64/boot/dts/mediatek/mt6789.dtb",
+    ],
+    arch = "arm64",
+    build_config = "build.config.rock.kleaf",
+    check_defconfig = "disabled",
+    defconfig = "arch/arm64/configs/gki_defconfig",
+    make_goals = [
+        "Image",
+        "Image.gz",
+        "modules",
+        "dtbs",
+    ],
+    makefile = ":Makefile",
+    pre_defconfig_fragments = [
+        "arch/arm64/configs/rock_612.fragment",
+    ],
+    strip_modules = True,
+)
+
+kernel_modules_install(
+    name = "rock_modules_install",
+    kernel_build = ":rock",
+    kernel_modules = [
+        "//vendor/mediatek/kernel_modules:rock_ext_modules",
+    ],
+)
+
+pkg_files(
+    name = "rock_dist_files",
+    srcs = [
+        ":rock",
+        ":rock_modules_install",
+    ],
+    strip_prefix = strip_prefix.files_only(),
+    visibility = ["//visibility:private"],
+)
+
+pkg_install(
+    name = "rock_dist",
+    srcs = [":rock_dist_files"],
+    destdir = "out/rock/dist",
+)

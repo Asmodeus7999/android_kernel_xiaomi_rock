@@ -1,0 +1,27 @@
+export BUILD_TARGET_PRODUCT=rock
+export KRN_PROJECT=ROCK
+export TARGET_BUILD_VARIANT=user
+export MTK_PLATFORM=mt6789
+export KLEAF_BUILD=1
+KCFLAGS="${KCFLAGS} -D__ANDROID_COMMON_KERNEL__"
+
+# Connectivity (WLAN / BT / FM)
+export MODULE_NAME="wlan_drv_gen4m_6789"
+export MTK_ANDROID_EMI="y"
+export WIFI_IP_SET="1"
+export MTK_ANDROID_WMT="y"
+export WLAN_CHIP_ID="6789"
+export MTK_COMBO_CHIP="SOC2_1X1"
+export CONFIG_MTK_COMBO_WIFI_HIF="axi"
+export MTK_WLAN_SERVICE="yes"
+export ADAPTOR_MODULE_NAME="wmt_chrdev_wifi"
+export BT_PLATFORM="connac1x"
+export CFG_FM_PLAT="mt6631_6635"
+export CFG_FM_CHIP_ID="${CFG_FM_PLAT}"
+
+# GPU (Mali Valhall r32p1 mt6789)
+export MTK_PLATFORM_VERSION="mt6789"
+export LOCAL_MTK_GPU_VERSION="mali_valhall_r32p1_mt6789"
+export BUILD_RULE="OOT"
+export CONFIG_MALI_MEMORY_GROUP_MANAGER="y"
+export CONFIG_MALI_PROTECTED_MEMORY_ALLOCATOR="y"
