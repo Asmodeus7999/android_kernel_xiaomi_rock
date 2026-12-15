@@ -176,6 +176,7 @@ file_localversion="$(collect_files localversion*)"
 if test ! "$srctree" -ef .; then
 	file_localversion="${file_localversion}$(collect_files "$srctree"/localversion*)"
 fi
+file_localversion="${file_localversion%-maybe-dirty}"
 
 if ${no_local}; then
 	echo "${KERNELVERSION}$(scm_version --no-dirty)"
