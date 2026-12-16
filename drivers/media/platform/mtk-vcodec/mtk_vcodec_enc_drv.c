@@ -361,10 +361,9 @@ static int mtk_vcodec_enc_probe(struct platform_device *pdev)
 		i++;
 	}
 
-	res = platform_get_resource(pdev, IORESOURCE_IRQ, 0);
-	if (res == NULL) {
-		dev_info(&pdev->dev, "failed to get irq resource");
-		ret = -ENOENT;
+	ret = platform_get_irq(pdev, 0);
+	if (ret < 0) {
+		dev_info(&pdev->dev, "failed to get irq resource: %d", ret);
 		goto err_res;
 	}
 

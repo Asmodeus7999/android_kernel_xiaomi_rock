@@ -382,7 +382,10 @@ void vcu_io_buffer_cache_sync(struct device *dev,
 		dma_buf_detach(dbuf, buf_att);
 		return;
 	}
-	dma_sync_sg_for_device(dev, sgt->sgl, sgt->orig_nents, op);
+	if (op == DMA_TO_DEVICE)
+		dma_sync_sg_for_device(dev, sgt->sgl, sgt->orig_nents, op);
+	else
+		dma_sync_sg_for_cpu(dev, sgt->sgl, sgt->orig_nents, op);
 	dma_buf_unmap_attachment(buf_att, sgt, op);
 	dma_buf_detach(dbuf, buf_att);
 }
