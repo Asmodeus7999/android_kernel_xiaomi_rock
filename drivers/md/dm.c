@@ -3724,6 +3724,38 @@ static const struct pr_ops dm_pr_ops = {
 	.pr_read_reservation = dm_pr_read_reservation,
 };
 
+static int dm_blk_set_read_only(struct block_device *bdev, bool ro)
+{
+	struct mapped_device *md = bdev->bd_disk->private_data;
+	struct dm_table *map;
+	int srcu_idx;
+	bool linear_only = false;
+
+	if (!md)
+		return 0;
+
+	map = dm_get_live_table(md, &srcu_idx);
+	if (map && map->num_targets > 0) {
+		unsigned int i;
+
+		linear_only = true;
+		for (i = 0; i < map->num_targets; i++) {
+			struct dm_target *ti = dm_table_get_target(map, i);
+
+			if (!ti || !ti->type || strcmp(ti->type->name, "linear")) {
+				linear_only = false;
+				break;
+			}
+		}
+	}
+	dm_put_live_table(md, srcu_idx);
+
+	if (linear_only)
+		set_disk_ro(bdev->bd_disk, ro);
+
+	return 0;
+}
+
 static const struct block_device_operations dm_blk_dops = {
 	.submit_bio = dm_submit_bio,
 	.poll_bio = dm_poll_bio,
@@ -3731,6 +3763,7 @@ static const struct block_device_operations dm_blk_dops = {
 	.release = dm_blk_close,
 	.ioctl = dm_blk_ioctl,
 	.getgeo = dm_blk_getgeo,
+	.set_read_only = dm_blk_set_read_only,
 	.report_zones = dm_blk_report_zones,
 	.pr_ops = &dm_pr_ops,
 	.owner = THIS_MODULE
