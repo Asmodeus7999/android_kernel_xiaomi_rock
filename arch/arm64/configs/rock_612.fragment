@@ -3,6 +3,12 @@ CONFIG_ARM64_4K_PAGES=y
 CONFIG_LOCALVERSION="-UndergroundKernel"
 # CONFIG_LOCALVERSION_AUTO is not set
 
+# GKI default cmdline disables PSI (cgroup_disable=pressure) while
+# CONFIG_PSI=y, breaking LMKD epoll (errno=22 spin -> watchdog freeze).
+# Override here; CONFIG_CMDLINE_EXTEND=y appends the device cmdline.
+CONFIG_CMDLINE="console=ttynull stack_depot_disable=on kasan.stacktrace=off kvm-arm.mode=protected bootconfig"
+CONFIG_CMDLINE_EXTEND=y
+
 # Tier 1A-1: MT6789 Clocks & FHCTL
 CONFIG_COMMON_CLK_MT6789=m
 CONFIG_COMMON_CLK_MTK_DISABLE_UNUSED=m
