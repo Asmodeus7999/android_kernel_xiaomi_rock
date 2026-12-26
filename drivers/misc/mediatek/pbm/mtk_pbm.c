@@ -178,7 +178,8 @@ static u32 cpu_power_to_freq(struct cpu_pbm_policy *pbm_policy, u32 power)
 	rcu_read_lock();
 	table = rcu_dereference(pbm_policy->em->em_table);
 	for (i = pbm_policy->max_perf_state - 1; i > 0; i--) {
-		if (power >= table->state[i].power)
+		/* PBM budget is in mW, 6.12 EM power is in uW */
+		if ((u64)power * 1000 >= table->state[i].power)
 			break;
 	}
 	freq = table->state[i].frequency;
@@ -202,7 +203,8 @@ static u32 cpu_freq_to_power(struct cpu_pbm_policy *pbm_policy, u32 freq)
 		if (freq >= table->state[i].frequency)
 			break;
 	}
-	power = table->state[i].power;
+	/* PBM budget is in mW, 6.12 EM power is in uW */
+	power = table->state[i].power / 1000;
 	rcu_read_unlock();
 
 	return power;
