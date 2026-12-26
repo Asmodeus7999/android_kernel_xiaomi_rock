@@ -108,7 +108,15 @@ static __poll_t pidfd_poll(struct file *file, struct poll_table_struct *pts)
 	guard(rcu)();
 	task = pid_task(pid, PIDTYPE_PID);
 	if (!task)
-		poll_flags = EPOLLIN | EPOLLRDNORM | EPOLLHUP;
+		/*
+		 * Match pre-6.10 (5.10) semantics: report exit via EPOLLIN only,
+		 * never EPOLLHUP. Android 13's lmkd (built for 5.10) treats
+		 * EPOLLHUP on any epoll fd as a dropped data socket and closes
+		 * the ActivityManager connection, decrementing maxevents to 0
+		 * and causing an epoll_wait(EINVAL) spin. Android 16's lmkd
+		 * handles EPOLLHUP on pidfd via EPOLLIN handler still firing.
+		 */
+		poll_flags = EPOLLIN | EPOLLRDNORM;
 	else if (task->exit_state && !delay_group_leader(task))
 		poll_flags = EPOLLIN | EPOLLRDNORM;
 
