@@ -151,6 +151,11 @@ static int g_rgb_matrix[DISP_CCORR_TOTAL][3][3] = {
 static struct DRM_DISP_CCORR_COEF_T g_multiply_matrix_coef;
 static int g_disp_ccorr_without_gamma;
 static int g_disp_ccorr_temp_linear;
+/* Coefficients need (re)programming at next start(): initially and
+ * after unprepare (power/clock off may lose CCORR registers). Cleared
+ * by disp_ccorr_write_coef_reg() after a successful write. */
+static bool g_ccorr_coef_dirty[DISP_CCORR_TOTAL] = {
+	true, true, true, true };
 
 static DECLARE_WAIT_QUEUE_HEAD(g_ccorr_get_irq_wq);
 //static DEFINE_SPINLOCK(g_ccorr_get_irq_lock);
@@ -327,7 +332,14 @@ static int disp_ccorr_write_coef_reg(struct mtk_ddp_comp *comp,
 
 	//if (id == 0) {
 		multiply_matrix = &g_multiply_matrix_coef;
-		if (((g_prim_ccorr_force_linear && (disp_ccorr_linear&0x01)) ||
+		if ((disp_ccorr_number == 1) && (disp_ccorr_linear & 0x01) &&
+			disp_aosp_ccorr) {
+			/* ACK-style: program the AOSP 3x3 matrix directly.
+			 * No multiply by the stored PQ coef or RGB gain
+			 * (the stock path multiplied on every write). */
+			memcpy(multiply_matrix->coef, g_ccorr_color_matrix[id],
+				sizeof(multiply_matrix->coef));
+		} else if (((g_prim_ccorr_force_linear && (disp_ccorr_linear&0x01)) ||
 			(g_prim_ccorr_pq_nonlinear && (disp_ccorr_linear == 0x0))) &&
 			(disp_ccorr_number == 1)) {
 			disp_ccorr_multiply_3x3(ccorr->coef, g_ccorr_color_matrix[id],
@@ -429,6 +441,7 @@ static int disp_ccorr_write_coef_reg(struct mtk_ddp_comp *comp,
 	}
 
 	DDPINFO("%s: finish\n", __func__);
+	g_ccorr_coef_dirty[id] = false;
 ccorr_write_coef_unlock:
 	if (lock)
 		mutex_unlock(&g_ccorr_global_lock);
@@ -761,12 +774,12 @@ int disp_ccorr_set_color_matrix(struct mtk_ddp_comp *comp,
 		DDPPR_ERR("%s: cmdq can not be NULL\n", __func__);
 		return -EFAULT;
 	}
-	if (identity_matrix && (disp_ccorr_number == 1) &&
-			(!g_prim_ccorr_force_linear) && (disp_ccorr_linear & 0x01))
-		return ret;
+	/* identity_matrix is computed below; do not early-return here
+	 * (it is still true at this point, so the old check skipped every
+	 * AOSP matrix on the single linear CCORR). */
 
 	if (g_disp_ccorr_coef[id] == NULL) {
-		ccorr = kmalloc(sizeof(struct DRM_DISP_CCORR_COEF_T), GFP_KERNEL);
+		ccorr = kzalloc(sizeof(struct DRM_DISP_CCORR_COEF_T), GFP_KERNEL);
 		if (ccorr == NULL) {
 			DDPPR_ERR("%s: no memory\n", __func__);
 			return -EFAULT;
@@ -849,9 +862,21 @@ int disp_ccorr_set_color_matrix(struct mtk_ddp_comp *comp,
 		need_offset = false;
 */
 
-	g_disp_ccorr_coef[id]->offset[0] = (matrix[12] << 1) << ccorr_offset_mask;
-	g_disp_ccorr_coef[id]->offset[1] = (matrix[13] << 1) << ccorr_offset_mask;
-	g_disp_ccorr_coef[id]->offset[2] = (matrix[14] << 1) << ccorr_offset_mask;
+	/* AOSP display-engine matrices carry a small contrast-pivot
+	 * offset (matrix[12..14]). Encoding it with the old shift/mask
+	 * turned small negatives into a huge positive register value
+	 * (white screen). Zero the offsets only for the ACK-style
+	 * single‑linear CCORR path; leave the original encoding for PQ
+	 * and multi‑CCORR paths to avoid changing their behavior. */
+	if (disp_ccorr_number == 1 && (disp_ccorr_linear & 0x01)) {
+		g_disp_ccorr_coef[id]->offset[0] = 0;
+		g_disp_ccorr_coef[id]->offset[1] = 0;
+		g_disp_ccorr_coef[id]->offset[2] = 0;
+	} else {
+		g_disp_ccorr_coef[id]->offset[0] = (matrix[12] << 1) << ccorr_offset_mask;
+		g_disp_ccorr_coef[id]->offset[1] = (matrix[13] << 1) << ccorr_offset_mask;
+		g_disp_ccorr_coef[id]->offset[2] = (matrix[14] << 1) << ccorr_offset_mask;
+	}
 
 	//if only ccorr0 hw exist and aosp forece linear or
 	//pq force nonlinear,id should be 0, g_disp_ccorr_coef
@@ -1050,56 +1075,54 @@ int mtk_drm_ioctl_ccorr_get_irq(struct drm_device *dev, void *data,
 int mtk_drm_ioctl_support_color_matrix(struct drm_device *dev, void *data,
 		struct drm_file *file_priv)
 {
-	int ret = 0;
 	struct DISP_COLOR_TRANSFORM *color_transform;
-	bool support_matrix = true;
-	bool identity_matrix = true;
 	int i, j;
+	bool pq_like;
 
 	if (data == NULL) {
-		support_matrix = false;
-		ret = -EFAULT;
 		DDPINFO("unsupported matrix");
-		return ret;
+		return -EFAULT;
 	}
 
 	color_transform = data;
+
+	/* Selective gate (MT6789 single linear CCORR): reject only the
+	 * Default/PQ fingerprint (m11≈2106, m22≈2238, §20 checkpoint).
+	 * Accepting it latches global DEVICE composition, which blinks
+	 * on IME relayout (TikTok); Night/Colors matrices have attenuated
+	 * m11/m22 and are accepted for hardware programming. Identity
+	 * (2048 diag) stays accepted, as on stock.
+	 */
+	pq_like = color_transform->matrix[1][1] >= 2100 &&
+		  color_transform->matrix[2][2] >= 2230;
 
 	// Support matrix:
 	// AOSP is 4x3 matrix. Offset is located at 4th row (not zero)
 
 	for (i = 0 ; i < 3; i++) {
 		if (color_transform->matrix[i][3] != 0) {
-			for (i = 0 ; i < 4; i++) {
+			for (j = 0 ; j < 4; j++) {
 				DDPINFO("unsupported:[%d][0-3]:[%d %d %d %d]",
-					i,
-					color_transform->matrix[i][0],
-					color_transform->matrix[i][1],
-					color_transform->matrix[i][2],
-					color_transform->matrix[i][3]);
+					j,
+					color_transform->matrix[j][0],
+					color_transform->matrix[j][1],
+					color_transform->matrix[j][2],
+					color_transform->matrix[j][3]);
 			}
-			support_matrix = false;
-			ret = -EFAULT;
-			return ret;
+			return -EFAULT;
 		}
 	}
-	if (support_matrix) {
-		ret = 0; //Zero: support color matrix.
-		for (i = 0 ; i < 3; i++)
-			for (j = 0 ; j < 3; j++)
-				if ((i == j) &&
-					(color_transform->matrix[i][j] != ccorr_offset_base))
-					identity_matrix = false;
-	}
 
-	//if only one ccorr and ccorr0 is linear, AOSP matrix unsupport
-	if ((disp_ccorr_number == 1) && (disp_ccorr_linear&0x01)
-		&& (!identity_matrix) && (!g_prim_ccorr_force_linear))
-		ret = -EFAULT;
-	else
-		ret = 0;
-
-	return ret;
+	/* Single linear CCORR (MT6789): support AOSP matrices via the
+	 * direct path in disp_ccorr_write_coef_reg() without enabling
+	 * ccorr_prim_force_linear (which also flips
+	 * MTK_DRM_OPT_PQ_34_COLOR_MATRIX and the PQ multiply path).
+	 * Exception: PQ/Default fingerprint above returns -EFAULT so
+	 * Default composition stays on the client/GPU path (see test
+	 * rationale at pq_like computation). */
+	if (pq_like)
+		return -EFAULT;
+	return 0;
 }
 
 int mtk_get_ccorr_caps(struct drm_mtk_ccorr_caps *ccorr_caps)
@@ -1146,6 +1169,28 @@ static void mtk_ccorr_config(struct mtk_ddp_comp *comp,
 static void mtk_ccorr_start(struct mtk_ddp_comp *comp, struct cmdq_pkt *handle)
 {
 	DDPINFO("%s\n", __func__);
+
+	if ((disp_ccorr_number == 1) && (disp_ccorr_linear & 0x01)) {
+		/* ACK-style: start() only enables. Coefficients were
+		 * programmed by disp_ccorr_set_color_matrix() (or the
+		 * PQ SET_CCORR path); rewrite them here only when dirty
+		 * (first start, or after unprepare). Rewriting on every
+		 * commit correlates with the panel blink and dropped
+		 * the AOSP matrix back to PQ coefficients. */
+		disp_aosp_ccorr = true;
+		g_disp_ccorr_without_gamma = g_disp_ccorr_temp_linear;
+
+		if (g_ccorr_coef_dirty[index_of_ccorr(comp->id)]) {
+			DDPINFO("CCORR %d: dirty, rewriting coefficients "
+				"(linear=%d, aosp=%d)\n",
+				comp->id, disp_ccorr_linear, disp_aosp_ccorr);
+			disp_ccorr_write_coef_reg(comp, handle, 1);
+		}
+
+		cmdq_pkt_write(handle, comp->cmdq_base,
+			       comp->regs_pa + DISP_REG_CCORR_EN, 0x1, 0x1);
+		return;
+	}
 
 	disp_aosp_ccorr = false;
 	g_disp_ccorr_without_gamma = CCORR_INVERSE_GAMMA;
@@ -1317,6 +1362,10 @@ static void mtk_ccorr_unprepare(struct mtk_ddp_comp *comp)
 	DDPDBG("%s @ %d......... spin_unlock_irqrestore ", __func__, __LINE__);
 	wake_up_interruptible(&g_ccorr_get_irq_wq); // wake up who's waiting isr
 	ddp_ccorr_backup(comp);
+	/* Registers may not survive power/clock-off; force the next
+	 * start() to reprogram coefficients (CFG is restored in
+	 * prepare() via ddp_ccorr_restore()). */
+	g_ccorr_coef_dirty[index_of_ccorr(comp->id)] = true;
 	mtk_ddp_comp_clk_unprepare(comp);
 
 	DDPINFO("%s\n", __func__);
