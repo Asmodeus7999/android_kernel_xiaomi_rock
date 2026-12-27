@@ -38,9 +38,6 @@ struct desc_field_offset {
 	enum field_width width_byte;
 };
 
-#define SD_ASCII_STD true
-#define SD_RAW false
-
 struct ufs_info_t
 {
 	u16 ufs_id;
