@@ -77,3 +77,4 @@ obj-$(CONFIG_PKVM_SMC_FILTER)  += pkvm-smc/
 obj-$(CONFIG_HQ_SYSFS_SUPPORT)	+= hqsysfs/
 obj-$(CONFIG_MI_MEMORY_SYSFS)	+= mi-memory/
 obj-y				+= mediatek/
+obj-$(CONFIG_PKVM_IOMMU_TEMPLATE)  += pkvm-iommu-temp/
