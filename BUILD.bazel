@@ -3531,6 +3531,8 @@ kernel_build(
     ],
     strip_modules = True,
     module_outs = [
+        "drivers/android/binder/rust_binder.ko",
+        "drivers/android/tests/wrapfd_kunit.ko",
         "drivers/thermal/mediatek/backlight_cooling.ko",
         "drivers/devfreq/mtk-dvfsrc-devfreq.ko",
         "drivers/misc/mediatek/smi/mtk-smi-dbg.ko",

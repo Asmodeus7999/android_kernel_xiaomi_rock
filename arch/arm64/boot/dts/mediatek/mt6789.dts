@@ -63,7 +63,7 @@
 			    transparent_hugepage=never \
 			    vmalloc=400M swiotlb=noforce cma=64M \
 			    firmware_class.path=/vendor/firmware pelt=8\
-			    loop.max_part=7";
+			    loop.max_part=7 binder.impl=rust";
 		atag,videolfb-fb_base_l = <0x7e605000>;
 		atag,videolfb-fb_base_h = <0x0>;
 		atag,videolfb-islcmfound = <1>;

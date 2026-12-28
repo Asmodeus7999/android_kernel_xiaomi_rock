@@ -518,10 +518,13 @@ CONFIG_MTK_APUSYS_VPU=y
 CONFIG_MTK_VPU_SUPPORT=y
 CONFIG_MTK_APUSYS_EDMA_SUPPORT=y
 
-# Rust support (uses gki_defconfig's MODVERSIONS + GENDWARFKSYMS; build without LTO=thin)
+# Rust support: CONFIG_RUST depends on !LTO while CONFIG_DEBUG_INFO_BTF=y,
+# so build this tree with --lto=none (and without --config=fast).
 CONFIG_RUST=y
 CONFIG_ASHMEM_RUST=y
 CONFIG_ANDROID_BINDER_IPC_RUST=m
+# Keep experimental inline helpers off during Rust bring-up.
+# CONFIG_RUST_INLINE_HELPERS is not set
 
 # Prevent legacy MTK 5.10 drivers from instant-panicking on UBSAN brk #0x5512 traps (log warnings instead)
 # CONFIG_UBSAN_TRAP is not set
