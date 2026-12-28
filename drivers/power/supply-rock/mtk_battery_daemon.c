@@ -4669,9 +4669,17 @@ void fg_sw_bat_cycle_accu(struct mtk_battery *gm)
 			tmp_thr = gm->bat_cycle_thr;
 
 			gm->bat_cycle_ncar = 0;
+			/*
+			 * Count full cycles in-kernel as well: the daemon
+			 * (FG_DAEMON_CMD_SET_BAT_CYCLES) is the normal owner,
+			 * but on ROMs where it never pushes a value this
+			 * keeps POWER_SUPPLY_PROP_CYCLE_COUNT live instead
+			 * of stuck at 0. Daemon pushes overwrite this.
+			 */
+			gm->bat_cycle++;
 			wakeup_fg_algo(gm, FG_INTR_BAT_CYCLE);
-			bm_err("[fg_cycle_int_handler] ncar:%d thr:%d\n",
-				tmp_ncar, tmp_thr);
+			bm_err("[fg_cycle_int_handler] ncar:%d thr:%d bat_cycle:%d\n",
+				tmp_ncar, tmp_thr, gm->bat_cycle);
 		}
 	}
 }

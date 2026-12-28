@@ -3428,20 +3428,28 @@ static int psy_charger_get_property(struct power_supply *psy,
 		val->intval = get_vbus(info);
 		break;
 	case POWER_SUPPLY_PROP_TEMP:
-		if (chg == info->chg1_dev)
+		if (chg == info->chg1_dev) {
+			if (info->chg_data[CHG1_SETTING].junction_temp_max == -127)
+				return -ENODATA;
 			val->intval =
 				info->chg_data[CHG1_SETTING].junction_temp_max * 10;
-		else if (chg == info->chg2_dev)
+		} else if (chg == info->chg2_dev) {
+			if (info->chg_data[CHG2_SETTING].junction_temp_max == -127)
+				return -ENODATA;
 			val->intval =
 				info->chg_data[CHG2_SETTING].junction_temp_max * 10;
-		else if (chg == info->dvchg1_dev) {
+		} else if (chg == info->dvchg1_dev) {
 			pdata = &info->chg_data[DVCHG1_SETTING];
+			if (pdata->junction_temp_max == -127)
+				return -ENODATA;
 			val->intval = pdata->junction_temp_max;
 		} else if (chg == info->dvchg2_dev) {
 			pdata = &info->chg_data[DVCHG2_SETTING];
+			if (pdata->junction_temp_max == -127)
+				return -ENODATA;
 			val->intval = pdata->junction_temp_max;
 		} else
-			val->intval = -127;
+			return -ENODATA;
 		break;
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
 		val->intval = get_charger_charging_current(info, chg);
