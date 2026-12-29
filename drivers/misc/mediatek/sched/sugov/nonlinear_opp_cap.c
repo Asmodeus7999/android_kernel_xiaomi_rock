@@ -293,8 +293,15 @@ void mtk_arch_set_freq_scale(void *data, const struct cpumask *cpus,
 	*scale = SCHED_CAPACITY_SCALE * cap / max_cap;
 }
 
-unsigned int util_scale = 1280;
-unsigned int sysctl_sched_capacity_margin_dvfs = 20;
+/*
+ * Rock: default DVFS capacity margin 20 -> 0 (util_scale 1280 -> 1024).
+ * 5.10 stock margin kept big cores at max OPP far longer than needed
+ * during video scrolling; dropping the +25% inflation still leaves
+ * the nonlinear SRAM table and busy-hold headroom handling the load.
+ * Can be reverted at runtime via set_sched_capacity_margin_dvfs().
+ */
+unsigned int util_scale = 1024;
+unsigned int sysctl_sched_capacity_margin_dvfs = 0;
 /*
  * set sched capacity margin for DVFS, Default = 20
  */
