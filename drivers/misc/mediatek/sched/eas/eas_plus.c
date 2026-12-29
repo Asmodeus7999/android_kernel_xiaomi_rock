@@ -256,7 +256,17 @@ unsigned long mtk_em_cpu_energy(struct em_perf_domain *pd,
 	for_each_cpu_and(cpu, to_cpumask(pd->cpus), cpu_online_mask) {
 		unsigned int cpu_static_pwr;
 
+		/*
+		 * Rock 6.12 port note: EM cost is now computed from micro-Watt
+		 * power via cost = power*10/performance, whereas 5.10 used
+		 * mW power with em_scale_power(x1000). For the same HW power
+		 * table, cost_6.12 = cost_5.10 * 10 / arch_scale_cpu_capacity.
+		 * mtk_get_leakage() still returns the 5.10-scale value, so
+		 * restore its 5.10-relative weight against dyn_pwr:
+		 * scale by arch_scale_cpu_capacity / 10.
+		 */
 		cpu_static_pwr = mtk_get_leakage(cpu, opp, cpu_temp[cpu]);
+		cpu_static_pwr = div64_u64((u64)cpu_static_pwr * scale_cpu, 10);
 		static_pwr += cpu_static_pwr;
 
 		trace_sched_leakage(cpu, opp, cpu_temp[cpu], cpu_static_pwr, static_pwr);

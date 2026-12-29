@@ -1744,8 +1744,17 @@ static int ppm_data_init(struct cluster_data *cluster)
 		for (i = 0; i < opp_nr; i++) {
 			ps = &table[opp_nr-1-i];
 			ppm_tbl[i].dyn_pwr = ps->power << 10;
-			ppm_tbl[i].static_pwr = mtk_get_leakage(first_cpu, i, NORMAL_TEMP);
-			ppm_tbl[i].thermal_static_pwr = mtk_get_leakage(first_cpu, i, THERMAL_TEMP);
+			/*
+			 * Rock 6.12 port note: ps->power is now micro-Watts
+			 * (5.10 EM was milli-Watts), while mtk_get_leakage()
+			 * still returns the 5.10-scale value. Scale leakage
+			 * x1000 so static_pwr carries the same relative
+			 * weight against dyn_pwr as on 5.10.
+			 */
+			ppm_tbl[i].static_pwr =
+				div64_u64(mtk_get_leakage(first_cpu, i, NORMAL_TEMP) * 1000ULL, 1);
+			ppm_tbl[i].thermal_static_pwr =
+				div64_u64(mtk_get_leakage(first_cpu, i, THERMAL_TEMP) * 1000ULL, 1);
 			ppm_tbl[i].capacity = pd_get_opp_capacity(first_cpu, i);
 			ppm_tbl[i].efficiency =
 				div64_u64(ppm_tbl[i].static_pwr + ppm_tbl[i].dyn_pwr,
